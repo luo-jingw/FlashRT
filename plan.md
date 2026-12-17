@@ -4227,3 +4227,40 @@ Phase Status: pending
 
 Out of this plan: MIG (needs R39.2); gating inside prefill (needs frontend chunk boundaries); planner decision
 urgency as a gate input (decided after phase 2 from the staleness numbers `analyze_replay.py` already reports).
+
+
+# Plan: reproduce the closest co-location and memory-placement baselines on Thor
+
+Plan Status: approved (the user asked on 2026-12-17 to run the reproductions before rewriting the problem analysis)
+
+## Problem
+
+The problem analysis is to be rewritten after the closest existing work has been reproduced on our setting. None of
+the co-location systems has public code; the memory-placement measurement has (SoCC'25).
+
+## Structure
+
+- `harness/step_gate.py`: StepGate protocol (start_call, before_step, after_step, end_call, counters) and
+  GateCounters; `harness/decode_gate.py` and `harness/freshness_gate.py` implement it; `QwenVlBackend.decode_gate`
+  is typed as StepGate.
+- `experiments/edgepace_repro/`: brief and results of the EdgePace-style arm
+  (`run_replay.sh` arm `coloc_mps_prio_green8_edgepaceWW`, env `RCR_FRESHNESS_GATE_BUSY_MS`, `RCR_FRESHNESS_WINDOW_S`).
+- `experiments/l2_interference_repro/`: brief, `run_thor.sh` and results of eth-easl/gpu-util-interference on Thor.
+- `analyze_replay.py`: new metric `freshness_within_window` (fraction of ticks with staleness ≤ 3.2 s).
+
+## Implementation Phases
+
+### Phase A — SoCC'25 L2 and bandwidth interference on Thor
+
+Phase Status: active
+
+Build eth-easl/gpu-util-interference (af1fa50) for sm_110, run `l2_cache` (2–48 MB per kernel) and `mem_bw` (two
+MPS clients at 50 % SMs) when the GPU has no other users; observation: slowdown vs working set, bandwidth alone vs
+co-located; then ncu L2 hit rate of π0.5 kernels alone and beside a copy co-runner.
+
+### Phase B — EdgePace-style arm
+
+Phase Status: pending
+
+Grid of `experiments/edgepace_repro/README.md`; observation: executor misses and tick p99, staleness p99,
+freshness fraction, L, forced steps, at 8 / 12 / 32 recent frames.

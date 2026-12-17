@@ -29,6 +29,8 @@ RCR_DECODE_GREEN_SMS=N / RCR_PREFILL_GREEN_SMS=N (unset or 0: off) run decode / 
 of N SMs (harness/sm_partition.py, library RCR_GREEN_LIB); ViT and the other phase stay on all SMs.
 RCR_MAX_SEQ / RCR_MAX_IMAGE_TOKENS (defaults 16384 / 8192) size the planner's sequence and image-embedding
 capacity.
+RCR_FRESHNESS_GATE_BUSY_MS=W (unset: off) uses the EdgePace-style FreshnessGate instead: hold for the same window
+unless the call's freshness budget (RCR_FRESHNESS_WINDOW_S, default 3.2 s, from the call's snapshot) is exhausted.
 RCR_DECODE_GATE_BUSY_MS=W (unset: off) holds each decode step that would overlap the window [release, release + W ms)
 of an executor tick (harness/decode_gate.py); releases are t0 + k · RCR_EXECUTOR_PERIOD_S.
 RCR_PROFILE_WINDOW=A:B opens the CUDA profiler range over replay seconds A..B instead (profile_window.py).
@@ -49,6 +51,7 @@ sys.path.insert(0, HARNESS)
 
 from sm_partition import SmPartition  # noqa: E402
 from decode_gate import DecodeGate  # noqa: E402
+from freshness_gate import FreshnessGate  # noqa: E402
 from executor_schedule import ExecutorSchedule  # noqa: E402
 from memer_planner import MemerPlanner  # noqa: E402
 from profile_window import ProfileWindow  # noqa: E402
@@ -128,6 +131,12 @@ def main() -> None:
         schedule = ExecutorSchedule(t0, float(os.environ["RCR_EXECUTOR_PERIOD_S"]), gate_busy_ms / 1e3)
         backend.decode_gate = DecodeGate(schedule)
         print(f"[planner] decode gate: period {schedule.period_s} s, busy window {gate_busy_ms} ms", flush=True)
+    fresh_busy_ms = float(os.environ.get("RCR_FRESHNESS_GATE_BUSY_MS", "0"))
+    if fresh_busy_ms > 0:
+        schedule = ExecutorSchedule(t0, float(os.environ["RCR_EXECUTOR_PERIOD_S"]), fresh_busy_ms / 1e3)
+        backend.decode_gate = FreshnessGate(schedule, float(os.environ.get("RCR_FRESHNESS_WINDOW_S", "3.2")))
+        print(f"[planner] freshness gate (EdgePace-style): busy window {fresh_busy_ms} ms, "
+              f"window {backend.decode_gate.window_s} s", flush=True)
     n = 0
     with open(out_path, "w", encoding="utf-8") as out:
         while True:
@@ -146,6 +155,8 @@ def main() -> None:
                 out.write(json.dumps({"kind": "decision", "i": n, "time": decided[0], "subtask": sub}) + "\n")
                 out.flush()
             window.at(t_rel)
+            if backend.decode_gate is not None:
+                backend.decode_gate.start_call(start)
             if n == prof_first:
                 torch.cuda.synchronize()
                 torch.cuda.cudart().cudaProfilerStart()
@@ -161,7 +172,8 @@ def main() -> None:
                    "decision_time": decided[0] if decided else end, "snapshot_ms": snap_ms, "preprocess_ms": g.preprocess_ms,
                    "vit_ms": g.vit_ms, "vit_images": g.vit_images, "prefill_ms": g.prefill_ms, "decode_ms": g.decode_ms,
                    "decode_chunks": g.decode_chunks,
-                   "gate_waits": g.gate_waits, "gate_wait_ms": g.gate_wait_ms, "prefix_tokens": g.prefix_tokens,
+                   "gate_waits": g.gate_waits, "gate_wait_ms": g.gate_wait_ms,
+                   "gate_forced": backend.decode_gate.counters().forced if backend.decode_gate is not None else 0, "prefix_tokens": g.prefix_tokens,
                    "prefix_hit": g.prefix_hit, "capsule_ms": g.capsule_ms,
                    "input_tokens": g.input_tokens, "output_tokens": g.output_tokens, "image_tokens": g.image_tokens,
                    "memory_images": planner.last_memory_frames, "recent_images": n_recent,

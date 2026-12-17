@@ -34,7 +34,7 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 import torch  # noqa: E402
 
-from decode_gate import DecodeGate  # noqa: E402
+from step_gate import StepGate  # noqa: E402
 from sm_partition import SmPartition  # noqa: E402
 
 from flash_rt.frontends.torch import _qwen3_vl_geometry as geo  # noqa: E402
@@ -95,7 +95,7 @@ class QwenVlBackend:
         self.prefill_partition: SmPartition | None = None
         self.decode_partition: SmPartition | None = None
         # Gate before each decode step against the executor's release windows (decode_gate.DecodeGate); None: off.
-        self.decode_gate: DecodeGate | None = None
+        self.decode_gate: StepGate | None = None
 
     @staticmethod
     def _image_keys(messages: list[dict[str, object]]) -> list[bytes]:
@@ -242,6 +242,8 @@ class QwenVlBackend:
                         on_text(answer_prefix + self.tok.decode(toks, skip_special_tokens=True))
                     if any(t in self.stop_ids for t in chunk):
                         break
+            if self.decode_gate is not None:
+                self.decode_gate.end_call()
             decode = _ms(t3)
             torch.cuda.nvtx.range_pop()
         finally:

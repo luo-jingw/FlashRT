@@ -13,6 +13,8 @@ Definitions:
                      "gap" when it overlaps none
   D                  decision latency: call start to the moment its sub-task reached the executor's input file (the
                      streamed decision line, or the call line at the call's end)
+  freshness          fraction of ticks whose instruction staleness is within FRESHNESS_WINDOW_S (3.2 s, the
+                     shortest sub-task; EdgePace's fraction of outputs delivered within their freshness window)
   staleness          per executor tick (planner-driven cells): tick start minus the snapshot time (call start) of the
                      call whose decision the tick uses, i.e. the latest parsable decision written before the tick
                      started (the age of information of the executor's instruction); ticks before the first
@@ -104,6 +106,9 @@ def tegrastats(path: str) -> dict:
             "gr3d_util_p50": float(np.median(gr3d)) if gr3d else None, "samples": len(ram)}
 
 
+FRESHNESS_WINDOW_S = 3.2   # shortest sub-task of the cases; an instruction older than this may name a finished sub-task
+
+
 def staleness_s(calls: list[dict], ticks: list[dict]) -> list[float]:
     """Instruction staleness of every tick that has a planner decision (see the module docstring)."""
     events = sorted((c.get("decision_time", c["end"]), c["start"]) for c in calls if c["parse_ok"])
@@ -182,7 +187,10 @@ def main() -> None:
                 cell["planner_parse_ok"] = sum(c["parse_ok"] for c in calls)
                 cell["planner_matches_oracle"] = sum(c["subtask"] == c["oracle_subtask"] for c in calls)
             if ticks and calls:
-                cell["instruction_staleness_s"] = asdict(Dist.of(staleness_s(calls, ticks)))
+                stale = staleness_s(calls, ticks)
+                cell["instruction_staleness_s"] = asdict(Dist.of(stale))
+                cell["freshness_within_window"] = {"window_s": FRESHNESS_WINDOW_S,
+                                                   "fraction": sum(x <= FRESHNESS_WINDOW_S for x in stale) / max(len(stale), 1)}
                 spans = [s for c in calls for s in phase_spans(c)]
                 groups: dict[str, list[float]] = {p: [] for p in (*PHASES, "gap")}
                 for t in ticks:
@@ -204,6 +212,8 @@ def main() -> None:
                       "planner_matches_oracle"):
                 if k in cell:
                     print(f"  {k:24s} {cell[k]}")
+            if "freshness_within_window" in cell:
+                print(f"  freshness within {FRESHNESS_WINDOW_S} s: {cell['freshness_within_window']['fraction']:.3f}")
             if "exec_total_ms_by_planner_phase" in cell:
                 for p, d in cell["exec_total_ms_by_planner_phase"].items():
                     print(f"  exec during {p:8s} n={d['n']:4d} p50={d['p50']:8.2f} p99={d['p99']:8.2f} "

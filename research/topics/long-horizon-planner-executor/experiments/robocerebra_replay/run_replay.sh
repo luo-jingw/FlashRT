@@ -12,6 +12,7 @@
 #   coloc_mps_prio   as coloc_mps, the planner client at below-normal priority (CUDA_MPS_CLIENT_PRIORITY=1)
 #   coloc_mps_prio_greenNN  as coloc_mps_prio, the planner's decode on a green-context partition of NN SMs
 #                    (RCR_DECODE_GREEN_SMS, library ../green_ctx/libgreen_stream.so); prefill and ViT on all SMs
+#   coloc_mps_prio_green8_edgepaceWW  as the gate arm, with the EdgePace-style FreshnessGate (harness/freshness_gate.py)
 #   coloc_mps_prio_green8_gateWW  as coloc_mps_prio_green8, and each planner decode step that would overlap the
 #                    first WW ms after an executor release waits for that window to end (RCR_DECODE_GATE_BUSY_MS;
 #                    period RCR_EXECUTOR_PERIOD_S: pi05 0.25 s, imagewam 0.5 s)
@@ -65,6 +66,7 @@ PLANNER_ENV=""
 case "$ARM" in
   coloc_mps_pct*) PLANNER_ENV="CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=${ARM#coloc_mps_pct}" ;;
   coloc_mps_prio) PLANNER_ENV="CUDA_MPS_CLIENT_PRIORITY=1" ;;
+  coloc_mps_prio_green8_edgepace*) PLANNER_ENV="CUDA_MPS_CLIENT_PRIORITY=1 RCR_DECODE_GREEN_SMS=8 RCR_GREEN_LIB=$HERE/../green_ctx/libgreen_stream.so RCR_FRESHNESS_GATE_BUSY_MS=${ARM##*_edgepace}" ;;
   coloc_mps_prio_green8_gate*) PLANNER_ENV="CUDA_MPS_CLIENT_PRIORITY=1 RCR_DECODE_GREEN_SMS=8 RCR_GREEN_LIB=$HERE/../green_ctx/libgreen_stream.so RCR_DECODE_GATE_BUSY_MS=${ARM##*_gate}" ;;
   coloc_mps_prio_pf*_green*) PF=${ARM#coloc_mps_prio_pf}
     PLANNER_ENV="CUDA_MPS_CLIENT_PRIORITY=1 RCR_PREFILL_GREEN_SMS=${PF%%_green*} RCR_DECODE_GREEN_SMS=${ARM##*_green} RCR_GREEN_LIB=$HERE/../green_ctx/libgreen_stream.so" ;;

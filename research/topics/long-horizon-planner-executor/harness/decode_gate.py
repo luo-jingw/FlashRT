@@ -7,16 +7,9 @@ not fit before it) waits for the window's end. The estimate is kept across calls
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 
 from executor_schedule import ExecutorSchedule
-
-
-@dataclass
-class GateCounters:
-    steps: int = 0
-    waits: int = 0
-    wait_s: float = 0.0
+from step_gate import GateCounters
 
 
 class DecodeGate:
@@ -25,6 +18,12 @@ class DecodeGate:
         self.alpha = alpha
         self.step_s = initial_step_s
         self.total = GateCounters()
+
+    def start_call(self, t_snapshot: float) -> None:
+        """No per-call state: the rule depends only on the executor's schedule."""
+
+    def end_call(self) -> None:
+        """No per-call state."""
 
     def decide(self, now: float) -> float:
         """Seconds to wait before a step starting at `now` (0: start now)."""
