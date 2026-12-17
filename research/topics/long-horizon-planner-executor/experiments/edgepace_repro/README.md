@@ -26,7 +26,10 @@
 4. **已有工作。** `../decode_gate/`（gate55 / gate70：decode 重叠的 tick 回到单独水平，L 1.50 / 2.00 s）；
    EdgePace §4.3–4.4（Thor 上前台 miss 降 48.9–56.6%，吞吐保留 72.7–93.2%，评测为 246 token 输入、≤16 token 输出）。
 5. **设置。** `robocerebra_replay/run_grid.sh`，Memory_Exploration_case1，grid1209dec 环境，时钟固定（ISSUE-129）；
-   `RCR_N_RECENT` ∈ {8, 12, 32}；每个长度三组：coloc_mps_prio_green8、coloc_mps_prio_green8_gate55、
-   coloc_mps_prio_green8_edgepace55；最后复跑 8 张帧的 green8 作为同一会话的参照。
-6. **代价与停止。** 10 格，每格约 8–12 分钟，约 1.5–2 小时。参照格与第一格的 L 相差超过 5% 时，以同一会话的数据为准并记录。
+   `RCR_N_RECENT` ∈ {8, 12, 32}；每个长度四组：coloc_mps_prio（基线）、coloc_mps_prio_green8、
+   coloc_mps_prio_green8_gate55、coloc_mps_prio_green8_edgepace55；最后复跑 8 张帧的 green8 作为同一会话的参照。
+   所有组的通用设置一致：回答前缀、前缀复用、流式下发（`RCR_ENFORCE_FORMAT=1 RCR_PREFIX_REUSE=1
+   RCR_STREAM_DECISION=1`）、最近帧对齐 0.5 s 网格（第十四轮起的代码默认）、graph 修复、CPU 时钟固定。基线组重跑的
+   原因：12-09 的 grid1209ctx 早于网格对齐，和复现的各组不可直接比较。每格开始前等待 GPU 上没有其他用户的进程。
+6. **代价与停止。** 13 格，每格约 8–12 分钟，约 2–2.5 小时（不含等 GPU 空闲的时间）。参照格与第一格的 L 相差超过 5% 时，以同一会话的数据为准并记录。
 7. **结果。** （待填）
