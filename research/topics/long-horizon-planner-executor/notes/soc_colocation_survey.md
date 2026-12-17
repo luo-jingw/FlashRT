@@ -199,3 +199,10 @@
 - EagleVLA https://arxiv.org/abs/2607.12659 ；Characterizing VLA https://arxiv.org/abs/2603.02271 ；Offload or Overload https://arxiv.org/abs/2603.18284
 - FiS-VLA https://arxiv.org/abs/2506.01953 ；Hi Robot https://arxiv.org/abs/2502.19417 ；RoboDual https://arxiv.org/abs/2410.08001 ；HiRT https://arxiv.org/abs/2410.05273
 - vLLM 论坛 Qwen3.6-27B on Thor https://discuss.vllm.ai/t/vllm-qwen3-6-27b-extended-latency-on-jetson-thor-128gb-with-large-prompts/2646
+
+## 勘误（2026-12-17，核对原文后）
+
+- EdgePace：Thor 上 Llama-3.1-8B “miss 降 78.1 %” 的对照是不受控的 llama.cpp，不是 Sereno；Sereno-A / B 在 Thor 上的 miss 分别为 26.00 % / 25.15 %。
+- Ripple：模型除 Qwen3-8B 外还有 Qwen3-32B-FP8。
+- Dubot：PDF 带 ISCA '27 页眉，但 ISBN 是占位符，录用未确认。
+- 六个共置系统（EdgePace、Ripple、Sereno、DualVLN on Thor、Dubot、Agent.xpu）均未公开代码（`baselines_facts.md`）。
