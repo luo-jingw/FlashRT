@@ -4268,3 +4268,65 @@ every step at 32 frames, where the arm degrades to green8; tick p99 is set by pr
 
 Grid of `experiments/edgepace_repro/README.md`; observation: executor misses and tick p99, staleness p99,
 freshness fraction, L, forced steps, at 8 / 12 / 32 recent frames.
+
+# Plan: survey, reproduce and isolate the scenario-specific problem for each line, then validate the unified problem
+
+Plan Status: approved
+
+## Problem
+
+The reproduction round (previous plan) showed that the executor never misses its deadline in any arm; the binding
+metric is instruction staleness, with p99 ≈ 2L because the instruction is a state read on every tick and planner calls
+run back to back. L grows with context because about 70 % of each call is recompute after the window slides. The
+L2-isolation side (line 2) protects the executor and trades away planner L2, hence L. The unified problem is the bytes
+each planner call moves and when it moves them. Each line follows the same loop: survey the closest existing work,
+reproduce it on Thor, measure the problem specific to our setting.
+
+## Structure
+
+- Line 1 (reduce per-call work and staleness): `research/topics/long-horizon-planner-executor/notes/line1_survey.md`
+  (survey and choice of reproduction target), then an experiment directory under `experiments/` named after the target.
+- Line 2 (L2 isolation): `notes/line2_l2_isolation_survey.md`, then `experiments/l2_isolation_repro/`.
+- Unified model: `notes/unified_bytes_model.md`, fed by the line 1 and line 2 results.
+- Each experiment starts with the six-field brief (`.claude/skills/brief`).
+
+## Implementation Phases
+
+### Phase 1 — Line 1 survey
+
+Phase Status: active
+
+Questions beyond `notes/kv_reuse_streaming_survey.md`: (Q1) work since then on exact or near-exact reuse of recurrent
+(GDN / Mamba) state for streaming or sliding inputs, and which have public code; (Q2) age-of-information results on
+whether back-to-back updates are optimal when the update itself takes time, and what overlapping or waiting buys
+(2L → ?); (Q3) how deployed dual-system VLAs run a slow planner beside a fast executor on one device and what they
+report for planner latency and instruction age. Observation: one table per question, and a chosen reproduction target
+with the reason.
+
+### Phase 2 — Line 1 reproduction on Thor
+
+Phase Status: pending
+
+Grid set by the Phase 1 brief; observation: L, staleness p99, freshness fraction, executor tick p99 at 8 / 12 / 32
+frames in one session beside the reproduction-round baseline.
+
+### Phase 3 — Line 2 survey
+
+Phase Status: pending
+
+Persisting L2 under MPS on Thor, evict-first hints on sm_110, FGPU address mapping, MIG on Thor; observation: a
+supported / unsupported / unknown table with the source of each answer.
+
+### Phase 4 — Line 2 reproduction on Thor
+
+Phase Status: pending
+
+Persisting window on the `l2_cache` microbenchmark (25 % / 50 % set-aside) and on π0.5 beside the L2-resident
+co-runner; evict-first on the copy co-runner; observation: executor slowdown per L2-hit group together with planner L.
+
+### Phase 5 — Unified bytes model
+
+Phase Status: pending
+
+Staleness ≈ 2 × bytes per call / effective bandwidth, executor slowdown as a function of overlapping bytes; observation:
+predicted vs measured on the Phase 2 and Phase 4 cells.
