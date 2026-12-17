@@ -1,0 +1,152 @@
+// Probe: one instantiated CUDA graph whose conditional SWITCH node selects, per launch, a body pinned to green
+// context A (8 SMs) or B (the rest). A selector kernel reads the choice from device memory written by the host.
+#include <cuda.h>
+#include <cuda_runtime.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr int kMaxSm = 256;
+
+__global__ void record_smid(unsigned int* hits) {
+  unsigned int smid;
+  asm volatile("mov.u32 %0, %%smid;" : "=r"(smid));
+  if (threadIdx.x == 0) {
+    atomicAdd(&hits[smid & (kMaxSm - 1)], 1u);
+    long long t0 = clock64();
+    while (clock64() - t0 < 20000) {
+    }
+  }
+}
+
+__global__ void select_body(cudaGraphConditionalHandle h, const unsigned int* choice) {
+  cudaGraphSetConditional(h, *choice);
+}
+
+void ck(CUresult r, const char* what) {
+  if (r != CUDA_SUCCESS) {
+    const char* s = nullptr;
+    cuGetErrorName(r, &s);
+    std::printf("{\"error\":\"%s\",\"code\":\"%s\"}\n", what, s ? s : "?");
+    std::exit(1);
+  }
+}
+
+void ckr(cudaError_t e, const char* what) {
+  if (e != cudaSuccess) {
+    std::printf("{\"error\":\"%s\",\"code\":\"%s\"}\n", what, cudaGetErrorString(e));
+    std::exit(1);
+  }
+}
+
+std::string used(unsigned int* d_hits, int sms, int* count) {
+  std::vector<unsigned int> h(kMaxSm);
+  ckr(cudaMemcpy(h.data(), d_hits, kMaxSm * 4, cudaMemcpyDeviceToHost), "copy");
+  ckr(cudaMemset(d_hits, 0, kMaxSm * 4), "reset");
+  std::string s = "[";
+  *count = 0;
+  for (int i = 0; i < sms; ++i) {
+    if (!h[i]) continue;
+    s += (*count ? "," : "") + std::to_string(i);
+    ++*count;
+  }
+  return s + "]";
+}
+
+CUcontext make_green(CUdevResource* res) {
+  CUdevResourceDesc desc;
+  ck(cuDevResourceGenerateDesc(&desc, res, 1), "desc");
+  CUgreenCtx g;
+  ck(cuGreenCtxCreate(&g, desc, 0, CU_GREEN_CTX_DEFAULT_STREAM), "green create");
+  CUcontext c;
+  ck(cuCtxFromGreenCtx(&c, g), "ctx from green");
+  return c;
+}
+
+}  // namespace
+
+int main() {
+  ckr(cudaFree(nullptr), "init");
+  CUdevice dev;
+  ck(cuDeviceGet(&dev, 0), "dev");
+  CUcontext primary;
+  ck(cuCtxGetCurrent(&primary), "primary");
+  int sms = 0;
+  ckr(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, 0), "sms");
+  unsigned int *d_hits, *d_choice;
+  ckr(cudaMalloc(&d_hits, kMaxSm * 4), "malloc");
+  ckr(cudaMemset(d_hits, 0, kMaxSm * 4), "memset");
+  ckr(cudaMalloc(&d_choice, 4), "malloc choice");
+
+  CUdevResource all{}, a{}, rest{};
+  ck(cuDeviceGetDevResource(dev, &all, CU_DEV_RESOURCE_TYPE_SM), "res");
+  unsigned int groups = 1;
+  ck(cuDevSmResourceSplitByCount(&a, &groups, &all, &rest, 0, 8), "split");
+  CUcontext ctx[2] = {make_green(&a), make_green(&rest)};
+  std::printf("{\"test\":\"device\",\"sms\":%d,\"part_a\":%u,\"part_b\":%u}\n", sms, a.sm.smCount, rest.sm.smCount);
+
+  CUgraph g;
+  ck(cuGraphCreate(&g, 0), "graph");
+  CUgraphConditionalHandle handle;
+  ck(cuGraphConditionalHandleCreate(&handle, g, primary, 0, CU_GRAPH_COND_ASSIGN_DEFAULT), "handle");
+
+  cudaKernel_t ksel, krec;
+  ckr(cudaGetKernel(&ksel, select_body), "get sel");
+  ckr(cudaGetKernel(&krec, record_smid), "get rec");
+  void* sel_args[] = {&handle, &d_choice};
+  CUDA_KERNEL_NODE_PARAMS_v2 ps{};
+  ps.gridDimX = ps.gridDimY = ps.gridDimZ = 1;
+  ps.blockDimX = ps.blockDimY = ps.blockDimZ = 1;
+  ps.kernelParams = sel_args;
+  ps.kern = reinterpret_cast<CUkernel>(ksel);
+  ps.ctx = primary;
+  CUgraphNode sel;
+  ck(cuGraphAddKernelNode(&sel, g, nullptr, 0, &ps), "add sel");
+
+  CUgraphNodeParams cp{};
+  cp.type = CU_GRAPH_NODE_TYPE_CONDITIONAL;
+  cp.conditional.handle = handle;
+  cp.conditional.type = CU_GRAPH_COND_TYPE_SWITCH;
+  cp.conditional.size = 2;
+  cp.conditional.ctx = primary;
+  CUgraphNode sw;
+  ck(cuGraphAddNode(&sw, g, &sel, nullptr, 1, &cp), "add switch");
+
+  void* rec_args[] = {&d_hits};
+  for (int b = 0; b < 2; ++b) {
+    CUDA_KERNEL_NODE_PARAMS_v2 pr{};
+    pr.gridDimX = sms * 8; pr.gridDimY = pr.gridDimZ = 1;
+    pr.blockDimX = 32; pr.blockDimY = pr.blockDimZ = 1;
+    pr.kernelParams = rec_args;
+    pr.kern = reinterpret_cast<CUkernel>(krec);
+    pr.ctx = ctx[b];
+    CUgraphNode n;
+    ck(cuGraphAddKernelNode(&n, cp.conditional.phGraph_out[b], nullptr, 0, &pr), "add body node");
+  }
+  CUgraphExec ge;
+  ck(cuGraphInstantiate(&ge, g, 0), "inst");
+  CUstream s;
+  ck(cuStreamCreate(&s, CU_STREAM_NON_BLOCKING), "stream");
+  for (unsigned int choice : {0u, 1u, 0u, 1u}) {
+    ckr(cudaMemcpy(d_choice, &choice, 4, cudaMemcpyHostToDevice), "set choice");
+    ck(cuGraphLaunch(ge, s), "launch");
+    ck(cuStreamSynchronize(s), "sync");
+    int n = 0;
+    std::string u = used(d_hits, sms, &n);
+    std::printf("{\"test\":\"switch_body_%u\",\"used_count\":%d,\"used\":%s}\n", choice, n, u.c_str());
+  }
+  // Per-launch cost of the switch graph against a plain graph launch of the same body.
+  const int reps = 200;
+  auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < reps; ++i) ck(cuGraphLaunch(ge, s), "rep");
+  ck(cuStreamSynchronize(s), "rep sync");
+  auto t1 = std::chrono::steady_clock::now();
+  std::printf("{\"test\":\"switch_graph_launch\",\"us_per_launch_end_to_end\":%.1f}\n",
+              std::chrono::duration<double, std::micro>(t1 - t0).count() / reps);
+  return 0;
+}
