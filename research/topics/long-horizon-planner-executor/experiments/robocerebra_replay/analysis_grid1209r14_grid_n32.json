@@ -1,0 +1,141 @@
+{
+ "Memory_Exploration_case1/planner_alone": {
+  "executor_summary": {},
+  "planner_summary": {
+   "kind": "summary",
+   "load_s": 19.114388428628445,
+   "warmup_calls": 34,
+   "warmup_s": 119.67953833937645,
+   "warm_dt_s": 10.0,
+   "enforce_format": true,
+   "reuse_prefix": true,
+   "stream_decision": false,
+   "n_recent": 32,
+   "graph_cache_max": "",
+   "tq_prefill_graph": "",
+   "calls": 112,
+   "t0": 1796875699.437984,
+   "cuda_max_allocated_gb": 24.912290304,
+   "cuda_max_reserved_gb": 25.184698368
+  },
+  "tegrastats": {
+   "ram_mb_max": 68020,
+   "ram_mb_min": 41208,
+   "gr3d_util_p50": null,
+   "samples": 2430
+  },
+  "planner_L_s": {
+   "n": 112,
+   "p50": 3.1930489540100098,
+   "p90": 3.3542965173721315,
+   "p99": 3.4522980523109434,
+   "max": 3.4703032970428467
+  },
+  "planner_D_s": {
+   "n": 112,
+   "p50": 3.1930489540100098,
+   "p90": 3.3542965173721315,
+   "p99": 3.4522980523109434,
+   "max": 3.4703032970428467
+  },
+  "planner_cpu_ms": {
+   "n": 112,
+   "p50": 21.336356177926064,
+   "p90": 22.92011398822069,
+   "p99": 23.883276414126158,
+   "max": 24.51171912252903
+  },
+  "planner_vit_ms": {
+   "n": 112,
+   "p50": 106.73839598894119,
+   "p90": 107.396643422544,
+   "p99": 119.97833566740155,
+   "max": 120.17298303544521
+  },
+  "planner_prefill_ms": {
+   "n": 112,
+   "p50": 2317.168059758842,
+   "p90": 2319.794820062816,
+   "p99": 2320.984765086323,
+   "max": 2526.880418881774
+  },
+  "planner_decode_ms": {
+   "n": 112,
+   "p50": 696.1100623011589,
+   "p90": 871.8767317011952,
+   "p99": 959.8020238988101,
+   "max": 960.9678871929646
+  },
+  "planner_input_tokens": {
+   "n": 112,
+   "p50": 4465.0,
+   "p90": 4465.0,
+   "p99": 4465.0,
+   "max": 4465.0
+  },
+  "planner_output_tokens": {
+   "n": 112,
+   "p50": 17.0,
+   "p90": 18.0,
+   "p99": 18.0,
+   "max": 19.0
+  },
+  "planner_memory_images": {
+   "n": 112,
+   "p50": 1.0,
+   "p90": 1.0,
+   "p99": 1.0,
+   "max": 1.0
+  },
+  "planner_new_length_calls": 112,
+  "planner_calls_with_captures": 8,
+  "planner_L_s_no_capture": {
+   "n": 104,
+   "p50": 3.1953659057617188,
+   "p90": 3.364751958847046,
+   "p99": 3.4530929780006407,
+   "max": 3.4703032970428467
+  },
+  "planner_L_s_with_capture": {
+   "n": 8,
+   "p50": 1.5157945156097412,
+   "p90": 2.468255543708801,
+   "p99": 2.8634725832939147,
+   "max": 2.9073855876922607
+  },
+  "planner_parse_ok": 112,
+  "planner_matches_oracle": 23,
+  "switch_delay": [
+   {
+    "subtask": 0,
+    "done_s": 26.2,
+    "decision_s": 6.234701681137086,
+    "to_executor_s": null
+   },
+   {
+    "subtask": 1,
+    "done_s": 29.45,
+    "decision_s": 6.2557864665985115,
+    "to_executor_s": null
+   },
+   {
+    "subtask": 7,
+    "done_s": 225.65,
+    "decision_s": 15.921524858474726,
+    "to_executor_s": null
+   },
+   {
+    "subtask": 8,
+    "done_s": 246.9,
+    "decision_s": 4.465266084671015,
+    "to_executor_s": null
+   },
+   {
+    "subtask": 9,
+    "done_s": 261.55,
+    "decision_s": 8.961986970901478,
+    "to_executor_s": null
+   }
+  ]
+ }
+}

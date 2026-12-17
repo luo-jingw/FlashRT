@@ -24,6 +24,11 @@ SYSTEM = (
 )
 
 
+# Start of the assistant turn when the reply format is enforced: the model continues inside the JSON object, so it
+# cannot open with prose, markup or a code fence.
+ANSWER_PREFIX = '{"current_subtask": "'
+
+
 @dataclass(frozen=True)
 class ParsedReply:
     subtask: str | None            # None if missing or not in the vocabulary
@@ -57,6 +62,14 @@ def build_messages(task: str, vocab: list[str], lead_s: float, memory: list[tupl
 
 
 _JSON_RE = re.compile(r"\{.*\}", re.S)
+_SUBTASK_RE = re.compile(r'"current_subtask"\s*:\s*"([^"]*)"')
+
+
+def partial_subtask(text: str, vocab: list[str]) -> str | None:
+    """The sub-task named in a reply that may still be incomplete, once its string has closed; None before that or
+    if it is not in the vocabulary."""
+    m = _SUBTASK_RE.search(text)
+    return m.group(1) if m is not None and m.group(1) in vocab else None
 
 
 def parse_reply(text: str, vocab: list[str], n_recent: int) -> ParsedReply:

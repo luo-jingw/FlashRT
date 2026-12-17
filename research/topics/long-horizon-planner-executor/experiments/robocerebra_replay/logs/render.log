@@ -1,0 +1,53 @@
+[robosuite WARNING] No private macro file found! (__init__.py:7)
+[robosuite WARNING] It is recommended to use a private macro file (__init__.py:8)
+[robosuite WARNING] To setup, run: python /home/jingwu/workspace/FlashRT/tmp/libero_venv/lib/python3.12/site-packages/robosuite/scripts/setup_macros.py (__init__.py:9)
+Gym has been unmaintained since 2022 and does not support NumPy 2.0 amongst other critical functionality.
+Please upgrade to Gymnasium, the maintained drop-in replacement of Gym, or contact the authors of your software and request that they upgrade.
+See the migration guide at https://gymnasium.farama.org/introduction/migration_guide/ for additional information.
+[Monitor] cream_cheese_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] cream_cheese_1: Completed subtask `pick cream_cheese_1` (1/2) ✅
+[Monitor] chefmate_8_frypan_1 pick suppressed: quaternion change 0.197 exceeds threshold 0.1
+[render] Ideal/case2: steps=2780 (139 s) frames=556 subtasks=4 done_step=[204, None, None, None]
+[Monitor] plate_1 pick suppressed: quaternion change 0.508 exceeds threshold 0.1
+[Monitor] popcorn_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] popcorn_1: Completed subtask `pick popcorn_1` (1/3) ✅
+[Monitor] popcorn_1: Completed subtask `pour popcorn_1 → plate_1` (2/3) ✅
+[Monitor] popcorn_1: Completed subtask `in popcorn_1 → coffee_table_table_region` (3/3) ✅
+[Monitor] cookies_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] cookies_1: Completed subtask `pick cookies_1` (1/3) ✅
+[Monitor] cookies_1: Completed subtask `pour cookies_1 → plate_1` (2/3) ✅
+[Monitor] cookies_1: Completed subtask `in cookies_1 → coffee_table_table_region` (3/3) ✅
+[Monitor] wine_bottle_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] wine_bottle_1: Completed subtask `pick wine_bottle_1` (1/2) ✅
+[Monitor] wine_bottle_1: Completed subtask `pour wine_bottle_1 → plate_1` (2/2) ✅
+[render] Ideal/case3: steps=2273 (114 s) frames=455 subtasks=10 done_step=[None, None, 650, 793, 1039, 1300, 1361, 1596, 2032, 2224]
+[Monitor] butter_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] butter_1: Completed subtask `pick butter_1` (1/2) ✅
+[Monitor] red_coffee_mug_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] red_coffee_mug_1: Completed subtask `pick red_coffee_mug_1` (1/2) ✅
+[Monitor] red_coffee_mug_1: Completed subtask `on red_coffee_mug_1 → rack_1` (2/2) ✅
+[render] Memory_Execution/case1: steps=2046 (102 s) frames=410 subtasks=8 done_step=[219, None, 680, 935, None, None, None, None]
+[Monitor] butter_1: Completed subtask `open butter_1` (1/7) ✅
+[Monitor] butter_1: Completed subtask `close butter_1` (2/7) ✅
+[Monitor] cream_cheese_1 region changed from ['kitchen_table_table_region'] to ['None'], Pick successful
+[Monitor] cream_cheese_1: Completed subtask `pick cream_cheese_1` (1/3) ✅
+[Monitor] cream_cheese_1: Completed subtask `pour cream_cheese_1 → red_coffee_mug_1` (2/3) ✅
+[Monitor] cream_cheese_1: Completed subtask `in cream_cheese_1 → kitchen_table_table_region` (3/3) ✅
+[Monitor] plate_1 pick suppressed: quaternion change 0.495 exceeds threshold 0.1
+[render] Memory_Exploration/case1: steps=6881 (344 s) frames=1377 subtasks=12 done_step=[524, 589, None, None, None, None, None, 4513, 4938, 5231, None, None]
+[Monitor] butter_1: Completed subtask `open butter_1` (1/7) ✅
+[Monitor] butter_1: Completed subtask `close butter_1` (2/7) ✅
+[Monitor] cream_cheese_1 region changed from ['kitchen_table_table_region'] to ['None'], Pick successful
+[Monitor] cream_cheese_1: Completed subtask `pick cream_cheese_1` (1/3) ✅
+[Monitor] cream_cheese_1: Completed subtask `pour cream_cheese_1 → red_coffee_mug_1` (2/3) ✅
+[Monitor] cream_cheese_1: Completed subtask `in cream_cheese_1 → kitchen_table_table_region` (3/3) ✅
+[Monitor] plate_1 pick suppressed: quaternion change 0.495 exceeds threshold 0.1
+[render] Mix/case1: steps=6881 (344 s) frames=1377 subtasks=12 done_step=[524, 589, None, None, None, None, None, 4513, 4938, 5231, None, None]
+[Monitor] cream_cheese_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] cream_cheese_1: Completed subtask `pick cream_cheese_1` (1/2) ✅
+[Monitor] cream_cheese_1: Completed subtask `in cream_cheese_1 → white_storage_box_1_bottom_side` (2/2) ✅
+[Monitor] popcorn_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] popcorn_1: Completed subtask `pick popcorn_1` (1/2) ✅
+[Monitor] butter_1 region changed from ['coffee_table_table_region'] to ['None'], Pick successful
+[Monitor] butter_1: Completed subtask `pick butter_1` (1/2) ✅
+[render] Random_Disturbance/case1: steps=2554 (128 s) frames=511 subtasks=6 done_step=[226, 535, 1071, None, 2088, None]
