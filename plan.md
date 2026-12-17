@@ -4260,7 +4260,9 @@ co-located; then ncu L2 hit rate of π0.5 kernels alone and beside a copy co-run
 
 ### Phase B — EdgePace-style arm
 
-Phase Status: pending
+Phase Status: completed (2026-12-17; 13 cells; the freshness guard never fires at 8 / 12 frames and fires on almost
+every step at 32 frames, where the arm degrades to green8; tick p99 is set by prefill-overlap ticks at every length;
+`experiments/edgepace_repro/README.md`)
 
 Grid of `experiments/edgepace_repro/README.md`; observation: executor misses and tick p99, staleness p99,
 freshness fraction, L, forced steps, at 8 / 12 / 32 recent frames.
