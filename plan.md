@@ -4294,7 +4294,9 @@ reproduce it on Thor, measure the problem specific to our setting.
 
 ### Phase 1 — Line 1 survey
 
-Phase Status: active
+Phase Status: completed (2026-12-17; reproduction target Spool, arXiv 2611.23228, training-free GDN frame removal for
+sliding windows, no public code; back-to-back calls are AoI-optimal at fixed L, so 2L is the single-planner floor;
+deployed dual-system VLAs avoid contention by separate devices; `notes/line1_survey.md`)
 
 Questions beyond `notes/kv_reuse_streaming_survey.md`: (Q1) work since then on exact or near-exact reuse of recurrent
 (GDN / Mamba) state for streaming or sliding inputs, and which have public code; (Q2) age-of-information results on
@@ -4307,7 +4309,9 @@ with the reason.
 
 Phase Status: pending
 
-Grid set by the Phase 1 brief; observation: L, staleness p99, freshness fraction, executor tick p99 at 8 / 12 / 32
+Reproduce Spool (per-frame-block GDN affine maps composed in a segment tree, KV reuse with position rebasing) on the
+planner, with the half-window rebuild as the existing-system reference. Needs its own plan section before work:
+it changes the planner frontend's prefill path and state ownership. Observation: L, staleness p99, freshness fraction, executor tick p99 at 8 / 12 / 32
 frames in one session beside the reproduction-round baseline.
 
 ### Phase 3 — Line 2 survey
