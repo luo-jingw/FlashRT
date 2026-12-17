@@ -1,0 +1,13 @@
+gpu__time_duration.sum
+lts__t_sectors_op_read.sum
+lts__t_sectors_op_read_lookup_hit.sum
+lts__t_sectors_op_read_lookup_miss.sum
+lts__t_sectors_op_write.sum
+lts__d_sectors_fill_sysmem.sum
+l1tex__t_sector_hit_rate.pct
+launch__shared_mem_per_block_dynamic
+launch__shared_mem_per_block_static
+launch__registers_per_thread
+launch__grid_size
+launch__block_size
+sm__warps_active.avg.pct_of_peak_sustained_active

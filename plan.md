@@ -4305,6 +4305,15 @@ whether back-to-back updates are optimal when the update itself takes time, and 
 report for planner latency and instruction age. Observation: one table per question, and a chosen reproduction target
 with the reason.
 
+### Phase 1b — L2 read-hit profile per kernel (planner and executor)
+
+Phase Status: active
+
+Per-kernel L2 read hit / miss on Thor for planner prefill (8 frames warm and cold, 32 frames warm), planner decode,
+and one executor tick, with read-only counters (the earlier executor buckets counted stores as hits). Answers whether
+GDN reads miss L2 often enough for on-chip (shared memory) residency to matter, and gives the time-weighted hit-rate
+distribution in 10 % bins. `experiments/l2_hit_profile/`.
+
 ### Phase 2 — Line 1 reproduction on Thor
 
 Phase Status: pending
