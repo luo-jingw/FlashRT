@@ -2290,3 +2290,26 @@ Thor CPU clocks were pinned at 2601 MHz before the 2026-12-16 reboot and float u
 ## Next Experiment
 
 - With the clocks pinned again (the user's decision, needs sudo), rerun exec_alone: 47 ms confirms the cause and restores comparability with every earlier round. Record the CPU clock state in every cell's state.log from now on.
+
+# ISSUE-130
+
+## Observation
+
+pi0.5 (FlashRT, Thor) hits a fatal GPU error ("unspecified launch failure", MPS server: "encountered a fatal GPU
+error", device reset) when it runs as an MPS client with `CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=50`. The same script as
+an MPS client without the limit runs normally (ticks 46–50 ms).
+
+## Evidence
+
+2026-12-17, `~/thor_val/repro/out_diag/` (Thor): `mps50_nonsys rc=1`, `mps100_nonsys rc=0`, same MPS daemon, no
+profiler attached. The first fault is inside `set_prompt` → `_autotune_enc_ae` → `torch.cuda.synchronize()`.
+
+## Hypotheses
+
+- A kernel in the pi0.5 path assumes the full 20 SMs are co-resident (2-CTA cluster nvjet GEMMs, or a persistent
+  kernel sized by `multiprocessor_count`) and faults or deadlocks when MPS exposes 10 SMs.
+
+## Next Experiment
+
+`CUDA_LAUNCH_BLOCKING=1` with MPS at 50 % to name the faulting kernel; then check whether that kernel reads the SM
+count from the device attribute instead of the MPS-visible count.
