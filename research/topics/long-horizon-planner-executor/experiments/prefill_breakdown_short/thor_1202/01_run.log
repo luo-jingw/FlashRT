@@ -1,0 +1,44 @@
+gpu_lock: waiting 2026-12-02T12:55:31-05:00
+gpu_lock: acquired 2026-12-02T12:55:31-05:00
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (307985 > 262144). Running this sequence through the model will result in indexing errors
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-3e36.qdstrm'
+[1/1] [0%                          ] prefill_1024.nsys-repProcessing events...
+[1/1] [0%                          ] prefill_1024.nsys-rep[1/1] [===========50%              ] prefill_1024.nsys-rep[1/1] [======================90%   ] prefill_1024.nsys-rep[1/1] [======================92%   ] prefill_1024.nsys-rep[1/1] [=======================93%  ] prefill_1024.nsys-rep[1/1] [========================100%] prefill_1024.nsys-rep[1/1] [========================100%] prefill_1024.nsys-rep
+S=1024 prefill plain 568.8 568.2 567.6 ms; profiled 581.8 580.9 579.5 ms
+Generated:
+	/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.nsys-rep
+gpu_lock: released 2026-12-02T12:56:13-05:00 rc=0
+Generating SQLite file /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.sqlite from /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.nsys-rep
+Processing [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-armv8/reports/cuda_gpu_kern_sum.py] to [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024_cuda_gpu_kern_sum.csv]... PROCESSED
+
+
+NOTICE: Existing SQLite export found: /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.sqlite
+        It is assumed file was previously exported from: /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.nsys-rep
+        Consider using --force-export=true if needed.
+
+Processing [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-armv8/reports/cuda_gpu_trace.py] to [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_1024_cuda_gpu_trace.csv]... PROCESSED
+
+gpu_lock: waiting 2026-12-02T12:56:13-05:00
+gpu_lock: acquired 2026-12-02T12:56:13-05:00
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (307985 > 262144). Running this sequence through the model will result in indexing errors
+Capture range started in the application.
+Capture range ended in the application.
+Generating '/tmp/nsys-report-ec50.qdstrm'
+[1/1] [0%                          ] prefill_2048.nsys-repProcessing events...
+[1/1] [0%                          ] prefill_2048.nsys-rep[1/1] [==========48%               ] prefill_2048.nsys-rep[1/1] [=====================87%    ] prefill_2048.nsys-rep[1/1] [======================92%   ] prefill_2048.nsys-rep[1/1] [=======================93%  ] prefill_2048.nsys-rep[1/1] [========================100%] prefill_2048.nsys-rep[1/1] [========================100%] prefill_2048.nsys-rep
+S=2048 prefill plain 1149.7 1150.9 1149.3 ms; profiled 1173.4 1173.4 1172.0 ms
+Generated:
+	/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.nsys-rep
+gpu_lock: released 2026-12-02T12:56:54-05:00 rc=0
+Generating SQLite file /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.sqlite from /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.nsys-rep
+Processing [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-armv8/reports/cuda_gpu_kern_sum.py] to [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048_cuda_gpu_kern_sum.csv]... PROCESSED
+
+
+NOTICE: Existing SQLite export found: /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.sqlite
+        It is assumed file was previously exported from: /home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.nsys-rep
+        Consider using --force-export=true if needed.
+
+Processing [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-armv8/reports/cuda_gpu_trace.py] to [/home/jingwu/thor_val/runs/1202_prefill_breakdown/out/prefill_2048_cuda_gpu_trace.csv]... PROCESSED
+

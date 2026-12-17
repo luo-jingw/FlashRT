@@ -1,0 +1,74 @@
+== S=1024: prefill plain 568.2 ms, profiled 580.9 ms; per rep: kernel sum 579.3 ms, GPU busy 578.8 ms, first-to-last kernel 580.6 ms; kernels per rep 1639
+   whole model 97.3 TFLOP/s on plain wall (estimate)
+   gemm_fp4_cutlass      169.1 ms  29.2 %    363 launches  -> 327 TFLOP/s (estimate)
+   linear_attention      167.4 ms  28.9 %    432 launches
+   mlp_act_quant         100.7 ms  17.4 %    314 launches
+   full_attention         67.9 ms  11.7 %     69 launches
+   norm                   25.7 ms   4.4 %    172 launches
+   gemm_bf16_custom       22.2 ms   3.8 %     49 launches
+   gemm_cublas            15.3 ms   2.6 %    145 launches
+   elementwise_copy       10.9 ms   1.9 %     94 launches
+   other                   0.0 ms   0.0 %      1 launches
+   top kernels: ms/rep launches/rep category name
+     169.13   363 gemm_fp4_cutlass void cutlass::device_kernel<cutlass::gemm::kernel::GemmUniversal<cute::tuple<int, int, int, int>, cutlass::gem
+      55.17    17 full_attention   kernel_mha(unsigned int, unsigned int, unsigned int, const unsigned int *, float, const float *, Vec<__nv_bflo
+      47.64    48 mlp_act_quant    flash_rt::kernels::<unnamed>::silu_mul_merged_to_nvfp4_swizzled_grouped32_kernel(const __nv_bfloat16 *, unsign
+      44.62    48 linear_attention flash_rt::kernels::linear_attention::mma_fla::chunk_h_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, con
+      39.44    48 linear_attention flash_rt::kernels::linear_attention::output_o_mma_fla::output_o_kernel(const __nv_bfloat16 *, const __nv_bfloa
+      36.26    48 linear_attention flash_rt::kernels::<unnamed>::causal_conv1d_update_chunk_parallel_gqa_kernel(const __nv_bfloat16 *, const __nv
+      29.06   167 mlp_act_quant    quantize_bf16_to_nvfp4_swizzled_kernel(const __nv_bfloat16 *, unsigned char *, unsigned char *, int, int, int,
+      21.96    48 linear_attention flash_rt::kernels::linear_attention::<unnamed>::solve_tril_b64_from_kkt_gated_pack_kernel(const float *, const
+      20.62    48 gemm_bf16_custom void flash_rt::kernels::<unnamed>::bf16_matmul_ab96_mtile_pair_kernel<(int)5120, (int)4>(const __nv_bfloat16 *
+      17.84    48 linear_attention flash_rt::kernels::linear_attention::<unnamed>::pack_recompute_rhs_row_kernel(const __nv_bfloat16 *, const __n
+      13.34   124 norm             void rms_norm_kernel<__nv_bfloat16>(const T1 *, const T1 *, T1 *, int, float)
+      12.66    48 mlp_act_quant    residual_add_rms_norm_to_nvfp4_swizzled_bf16_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat1
+      12.36    48 norm             void flash_rt::kernels::<unnamed>::rms_norm_gated_silu_kernel<(int)128>(const __nv_bfloat16 *, const __nv_bflo
+      11.13    96 gemm_cublas      nvjet_tst_128x32_64x10_1x2_h_bz_NNT
+      10.92    17 mlp_act_quant    flash_rt::kernels::<unnamed>::silu_mul_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *, i
+       9.00    82 elementwise_copy void add_out_kernel<__nv_bfloat16>(const T1 *, const T1 *, T1 *, int)
+       5.44    48 linear_attention flash_rt::kernels::<unnamed>::qwen36_gdn_wy_norm_qk_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_
+       5.29    18 full_attention   flash_rt::kernels::<unnamed>::partial_rope_qk_bf16_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, const 
+       3.82    17 full_attention   flash_rt::kernels::<unnamed>::sigmoid_mul_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *
+       3.58    17 full_attention   flash_rt::kernels::<unnamed>::qwen36_split_q_gate_kernel(const __nv_bfloat16 *, __nv_bfloat16 *, __nv_bfloat16
+       3.31     1 gemm_cublas      nvjet_tst_256x128_64x5_2x1_2cta_v_bz_TNT
+       1.60     1 gemm_bf16_custom flash_rt::kernels::<unnamed>::bf16_matvec_warp_kernel_generic(const __nv_bfloat16 *, const __nv_bfloat16 *, __
+       1.48    48 linear_attention flash_rt::kernels::<unnamed>::qwen36_gdn_wy_cumsum_g_kernel(const __nv_bfloat16 *, __nv_bfloat16 *, int)
+       1.39     6 elementwise_copy void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<c10::BFloat16>, std::array<char
+       0.89    48 gemm_cublas      nvjet_tss_64x64_64x13_1x1_h_bz_TNT
+== S=2048: prefill plain 1149.7 ms, profiled 1173.4 ms; per rep: kernel sum 1170.6 ms, GPU busy 1170.1 ms, first-to-last kernel 1172.8 ms; kernels per rep 1639
+   whole model 96.2 TFLOP/s on plain wall (estimate)
+   linear_attention      340.0 ms  29.0 %    432 launches
+   gemm_fp4_cutlass      306.1 ms  26.1 %    363 launches  -> 361 TFLOP/s (estimate)
+   mlp_act_quant         203.1 ms  17.4 %    314 launches
+   full_attention        162.7 ms  13.9 %     69 launches
+   norm                   56.4 ms   4.8 %    172 launches
+   gemm_bf16_custom       42.2 ms   3.6 %     49 launches
+   gemm_cublas            37.4 ms   3.2 %    145 launches
+   elementwise_copy       22.6 ms   1.9 %     94 launches
+   other                   0.0 ms   0.0 %      1 launches
+   top kernels: ms/rep launches/rep category name
+     306.09   363 gemm_fp4_cutlass void cutlass::device_kernel<cutlass::gemm::kernel::GemmUniversal<cute::tuple<int, int, int, int>, cutlass::gem
+     136.27    17 full_attention   kernel_mha(unsigned int, unsigned int, unsigned int, const unsigned int *, float, const float *, Vec<__nv_bflo
+      97.10    48 mlp_act_quant    flash_rt::kernels::<unnamed>::silu_mul_merged_to_nvfp4_swizzled_grouped32_kernel(const __nv_bfloat16 *, unsign
+      90.89    48 linear_attention flash_rt::kernels::linear_attention::mma_fla::chunk_h_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, con
+      77.59    48 linear_attention flash_rt::kernels::linear_attention::output_o_mma_fla::output_o_kernel(const __nv_bfloat16 *, const __nv_bfloa
+      71.63    48 linear_attention flash_rt::kernels::<unnamed>::causal_conv1d_update_chunk_parallel_gqa_kernel(const __nv_bfloat16 *, const __nv
+      59.10   167 mlp_act_quant    quantize_bf16_to_nvfp4_swizzled_kernel(const __nv_bfloat16 *, unsigned char *, unsigned char *, int, int, int,
+      42.53    48 linear_attention flash_rt::kernels::linear_attention::<unnamed>::solve_tril_b64_from_kkt_gated_pack_kernel(const float *, const
+      40.66    48 gemm_bf16_custom void flash_rt::kernels::<unnamed>::bf16_matmul_ab96_mtile_pair_kernel<(int)5120, (int)4>(const __nv_bfloat16 *
+      35.67    48 linear_attention flash_rt::kernels::linear_attention::<unnamed>::pack_recompute_rhs_row_kernel(const __nv_bfloat16 *, const __n
+      30.14   124 norm             void rms_norm_kernel<__nv_bfloat16>(const T1 *, const T1 *, T1 *, int, float)
+      28.37    96 gemm_cublas      nvjet_tst_128x64_64x8_1x1_v_bz_NNT
+      26.31    48 norm             void flash_rt::kernels::<unnamed>::rms_norm_gated_silu_kernel<(int)128>(const __nv_bfloat16 *, const __nv_bflo
+      23.91    48 mlp_act_quant    residual_add_rms_norm_to_nvfp4_swizzled_bf16_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat1
+      21.97    17 mlp_act_quant    flash_rt::kernels::<unnamed>::silu_mul_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *, i
+      20.06    82 elementwise_copy void add_out_kernel<__nv_bfloat16>(const T1 *, const T1 *, T1 *, int)
+      13.83    48 linear_attention flash_rt::kernels::<unnamed>::qwen36_gdn_wy_norm_qk_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_
+      11.41    18 full_attention   flash_rt::kernels::<unnamed>::partial_rope_qk_bf16_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, const 
+       7.72    17 full_attention   flash_rt::kernels::<unnamed>::sigmoid_mul_kernel(const __nv_bfloat16 *, const __nv_bfloat16 *, __nv_bfloat16 *
+       7.44    48 linear_attention flash_rt::kernels::<unnamed>::qwen36_gdn_wy_cumsum_g_kernel(const __nv_bfloat16 *, __nv_bfloat16 *, int)
+       7.32    17 full_attention   flash_rt::kernels::<unnamed>::qwen36_split_q_gate_kernel(const __nv_bfloat16 *, __nv_bfloat16 *, __nv_bfloat16
+       6.37     1 gemm_cublas      nvjet_tst_256x128_64x5_2x1_2cta_v_bz_TNT
+       2.64    48 gemm_cublas      nvjet_tss_64x64_64x13_1x1_h_bz_TNT
+       1.58     1 gemm_bf16_custom flash_rt::kernels::<unnamed>::bf16_matvec_warp_kernel_generic(const __nv_bfloat16 *, const __nv_bfloat16 *, __
+       1.41     6 elementwise_copy void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<c10::BFloat16>, std::array<char

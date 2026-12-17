@@ -1,0 +1,24 @@
+{
+ "frontend": "thor",
+ "context_tokens": 2048,
+ "reps": 3,
+ "prefill_ms_plain": [
+  1149.7445292770863,
+  1150.9077660739422,
+  1149.339459836483
+ ],
+ "prefill_ms_profiled": [
+  1173.449780791998,
+  1173.3539700508118,
+  1171.9846483319998
+ ],
+ "median_plain_ms": 1149.7445292770863,
+ "median_profiled_ms": 1173.3539700508118,
+ "env": {
+  "FLASHRT_QWEN36_THOR_LIN_PREFILL": "parent",
+  "FLASHRT_QWEN36_TQ_PREFILL_GDN_BACKEND": "wy_lt",
+  "FLASHRT_QWEN36_TQ_PREFILL_GRAPH": "1"
+ },
+ "device": "NVIDIA Thor",
+ "torch": "2.9.1+cu130"
+}

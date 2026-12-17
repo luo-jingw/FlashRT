@@ -1,0 +1,9 @@
+gpu__time_duration.sum
+lts__d_sectors_fill_sysmem.sum
+lts__t_sectors_op_write.sum
+sm__ops_path_tensor_src_fp4_dst_fp32.sum
+sm__ops_path_tensor_src_fp4_fp6_fp8_dst_fp32.sum
+sm__ops_path_tensor_src_bf16_dst_fp32.sum
+sm__ops_path_tensor_src_fp16_dst_fp32.sum
+sm__sass_thread_inst_executed_op_ffma_pred_on.sum
+sm__warps_active.avg.pct_of_peak_sustained_active
