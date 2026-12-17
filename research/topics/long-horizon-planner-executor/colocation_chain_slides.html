@@ -1,0 +1,698 @@
+<title>Thor 共置：问题与方法</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+SC:wght@600;700&display=swap">
+<style>
+:root {
+  --bg: #f7f6f2; --surface: #ffffff; --surface-2: #f1efe9; --line: #e3e0d8; --line-2: #cfcbc0;
+  --fg: #18191b; --fg-2: #4d4f52; --fg-3: #7d7f82;
+  --accent: #1f64c2; --accent-soft: #e6eefa; --accent-ink: #174d97;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #8a63d2;
+  --bad: #c0362c; --bad-soft: #fbe9e7; --ok: #1a7f37;
+  --serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121315; --surface: #1a1b1e; --surface-2: #222327; --line: #2f3136; --line-2: #43464c;
+    --fg: #eeeff1; --fg-2: #b9bcc2; --fg-3: #868a91;
+    --accent: #5b9cf0; --accent-soft: #1a2738; --accent-ink: #8dbaf5;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #9a78e0;
+    --bad: #ef6b60; --bad-soft: #3a1d1b; --ok: #4cc06a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121315; --surface: #1a1b1e; --surface-2: #222327; --line: #2f3136; --line-2: #43464c;
+  --fg: #eeeff1; --fg-2: #b9bcc2; --fg-3: #868a91;
+  --accent: #5b9cf0; --accent-soft: #1a2738; --accent-ink: #8dbaf5;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #9a78e0;
+  --bad: #ef6b60; --bad-soft: #3a1d1b; --ok: #4cc06a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.6 -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+html, body { height: 100%; overflow: hidden; }
+.deck { position: relative; height: 100vh; height: 100dvh; overflow: hidden; }
+.slide { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 84px; transform: translateX(100%); opacity: 0; visibility: hidden;
+  transition: transform .35s ease, opacity .35s ease, visibility 0s linear .35s; }
+.deck .slide > * { width: 100%; max-width: 1120px; margin-left: auto; margin-right: auto; }
+.deck .slide > :first-child { margin-top: auto; }
+.deck .slide > :last-child { margin-bottom: auto; }
+.slide.active { transform: none; opacity: 1; visibility: visible; transition: transform .35s ease, opacity .35s ease; }
+.slide.before { transform: translateX(-100%); }
+@media (prefers-reduced-motion: reduce) { .slide, .slide.active { transition: none; } }
+.kicker { font-family: var(--mono); font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+h1 { font-family: var(--serif); font-size: clamp(28px, 4.2vw, 46px); line-height: 1.25; margin: 0 0 14px; text-wrap: balance; }
+h2 { font-family: var(--serif); font-size: clamp(22px, 3vw, 32px); line-height: 1.3; margin: 0 0 18px; text-wrap: balance; }
+.lead { color: var(--fg-2); font-size: 18px; max-width: 62ch; margin: 0 0 22px; }
+.claim { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0;
+  margin: 0 0 22px; max-width: 72ch; }
+.claim b { color: var(--accent-ink); }
+.next { margin-top: 22px; display: flex; gap: 10px; align-items: baseline; color: var(--fg-2); font-size: 15px; }
+.next .arrow { font-family: var(--mono); color: var(--accent); font-weight: 600; white-space: nowrap; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
+.cols > * { min-width: 0; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.cols3 .card p { font-size: 14.5px; margin: 0 0 6px; }
+.cols3 .card p.muted { font-size: 13px; }
+@media (max-width: 900px) { .cols3 { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { margin: 0 0 8px; font-size: 15px; color: var(--fg-2); font-weight: 600; }
+.big { font-family: var(--mono); font-size: 34px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.big small { font-size: 15px; color: var(--fg-3); font-weight: 500; }
+.unit { color: var(--fg-3); font-size: 13px; }
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--fg-3); font-weight: 600; font-size: 12.5px; letter-spacing: .02em; }
+td.num, th.num { text-align: right; font-family: var(--mono); }
+tr.hl td { background: var(--accent-soft); }
+.bad { color: var(--bad); }
+.ok { color: var(--ok); }
+.muted { color: var(--fg-3); font-size: 13.5px; }
+.chain { display: grid; gap: 10px; counter-reset: c; }
+.chain .step { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.chain .step::before { counter-increment: c; content: counter(c); font-family: var(--mono); font-weight: 600; color: var(--accent);
+  font-size: 20px; text-align: center; }
+.chain .step p { margin: 0; }
+.chain .step .q { color: var(--fg-3); font-size: 14px; }
+svg text { font-family: var(--mono); fill: var(--fg-2); font-size: 12px; }
+svg .axis { stroke: var(--line-2); stroke-width: 1; }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--fg-2); margin: 6px 0 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12.5px; color: var(--fg-3);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px; z-index: 5; }
+.nav button { font: inherit; font-size: 16px; line-height: 1; color: var(--fg-2); background: transparent; border: 0;
+  border-radius: 999px; width: 32px; height: 28px; cursor: pointer; }
+.nav button:hover:not(:disabled) { background: var(--surface-2); color: var(--accent); }
+.nav button:disabled { opacity: .35; cursor: default; }
+.nav span { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.dots { display: flex; gap: 5px; padding: 0 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); cursor: pointer; }
+.dots i.on { background: var(--accent); }
+@media (max-width: 640px) { .dots { display: none; } }
+@media (max-width: 640px) { .slide { padding-block: 28px 76px; } .big { font-size: 28px; } }
+.pm { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .pm { grid-template-columns: 1fr; } }
+.pm .side { display: grid; gap: 10px; }
+.blk { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.blk .lbl { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 2px; }
+.blk p { margin: 0; font-size: 15px; }
+ul.pt { margin: 0; padding-left: 1.15em; display: grid; gap: 3px; }
+ul.pt li { font-size: 15px; line-height: 1.5; }
+.card ul.pt li { font-size: 14.5px; }
+ul.pt.lead { max-width: 1120px; margin: 0 auto 20px; }
+ul.pt.note { margin: 10px auto 0; }
+ul.pt.lead li { font-size: 17px; color: var(--fg-2); }
+ul.pt.note li { font-size: 13.5px; color: var(--fg-3); }
+.blk.res { border-color: var(--accent); background: var(--accent-soft); }
+.blk.res .lbl { color: var(--accent-ink); }
+td.wrap, th.wrap { white-space: normal; min-width: 9em; }
+.hero td.num { font-size: 16px; }
+</style>
+
+<main class="deck" id="deck">
+
+<!-- 1 -->
+<section class="slide" id="s-answer">
+  <p class="kicker">Jetson AGX Thor · 规划器与执行器共置 · 2026-12-09</p>
+  <h1>一块 Thor 上同时跑规划器和执行器</h1>
+  <ul class="pt lead"><li><b>约束：动作不断流</b>，执行器每 250 ms 交出下一段动作</li><li><b>目标：指令不过时</b>，执行器所用指令依据的画面尽量新</li><li>Qwen3.8-27B 规划器（MemER）与 π0.5 执行器共用一块 GPU，回放 344 s 长程演示</li></ul>
+  <div class="tbl hero"><table>
+    <tr><th>配置（Memory_Exploration/case1，344 s）</th><th class="num">执行器 tick p99</th><th class="num">指令滞后 p99</th><th class="num">指令滞后 max</th></tr>
+    <tr><td>两进程时间片</td><td class="num">124 ms</td><td class="num bad">15.3 s</td><td class="num bad">18.7 s</td></tr>
+    <tr><td>时间片 + 回答前缀</td><td class="num">125 ms</td><td class="num">3.06 s</td><td class="num bad">4.05 s</td></tr>
+    <tr><td>MPS + 规划器低优先级</td><td class="num">115 ms</td><td class="num bad">9.13 s</td><td class="num bad">12.6 s</td></tr>
+    <tr class="hl"><td><b>MPS + 低优先级 + 回答前缀（最终配置，两次）</b></td><td class="num">112–115 ms</td><td class="num"><b>2.76–2.84 s</b></td><td class="num"><b>3.54–3.61 s</b></td></tr>
+    <tr><td class="muted">对照：MPS 默认（不设优先级）</td><td class="num bad">617 ms</td><td class="num muted">9.99 s</td><td class="num muted">11.1 s</td></tr>
+  </table></div>
+  <ul class="pt note"><li>MPS（CUDA Multi-Process Service）：两个进程的 kernel 同时跑、分占 SM，可给每个进程设调度优先级；不开时两进程轮流独占 GPU（时间片）</li><li>前四行为同一会话的 2×2，默认开启规划器前端 graph 修复与前缀 KV 复用</li><li>执行器单独运行 tick p99 51 ms；MPS 默认下 337 个 tick 超过 200 ms，其余配置为 0</li></ul>
+</section>
+
+<!-- 2 -->
+<section class="slide" id="s-metric">
+  <p class="kicker">问题定义与指标</p>
+  <h2>带约束的优化：执行器零超时下，最小化指令滞后</h2>
+  <div class="cols" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch">
+    <div class="card"><h3>实验设置</h3><ul class="pt"><li>RoboCerebra 长程演示离线渲染，按 20 Hz 墙钟回放（主 case 344 s）</li><li>一块 Thor GPU，规划器与执行器各一个进程</li><li>只测性能，不跑仿真、不看成功率</li></ul></div>
+    <div class="card"><h3>约束：执行器零超时</h3><ul class="pt"><li>π0.5 推理周期 250 ms（5 步 × 20 Hz），超过 500 ms 机器人停顿</li><li>指标：tick p99；超过 200 ms 的 tick 数须为 0</li></ul></div>
+    <div class="card"><h3>模型</h3><ul class="pt"><li>执行器：π0.5（FP8，每 5 步重新推理）；ImageWAM（NVFP4，每 10 步重新推理）</li><li>规划器：Qwen3.8-27B（NVFP4）+ MemER 提示，零样本</li><li>规划器输入：8 张最近帧 + 至多 8 张记忆帧，每次 1.5–1.7k token（p50，其中图像约 1.1k）</li><li>规划器输出：一条子任务 JSON，约 17 token（p50，最多 39）</li></ul></div>
+    <div class="card"><h3>目标：指令滞后</h3><ul class="pt"><li>每个 tick 时，执行器所用指令依据的画面距今多久</li><li>回复解析失败时沿用旧指令，滞后继续增长</li><li>比较 p99</li></ul></div>
+  </div>
+</section>
+
+<!-- operating point -->
+<section class="slide" id="s-oppoint">
+  <p class="kicker">运行点图</p>
+  <h2>回答前缀把两种共享方式都拉进可行区</h2>
+  <div class="pm">
+    <div class="side">
+      <div class="blk"><p class="lbl">2×2（同一会话）</p>
+        <div class="tbl"><table style="font-size:13.5px">
+          <tr><th>配置</th><th class="num">执行器 tick p99</th><th class="num">指令滞后 p99</th></tr>
+          <tr><td>时间片</td><td class="num">124 ms</td><td class="num bad">15.3 s</td></tr>
+          <tr><td>时间片 + 回答前缀</td><td class="num">125 ms</td><td class="num">3.06 s</td></tr>
+          <tr><td>MPS + 低优先级</td><td class="num">115 ms</td><td class="num bad">9.13 s</td></tr>
+          <tr class="hl"><td><b>MPS + 低优先级 + 回答前缀</b></td><td class="num"><b>112–115 ms</b></td><td class="num"><b>2.76–2.84 s</b></td></tr>
+        </table></div></div>
+    </div>
+    <div class="card" style="padding:10px 12px">
+      <svg viewBox="0 0 630 395" width="100%" role="img" aria-label="执行器 tick p99 与指令滞后 p99 的运行点图">
+        <rect x="358.5" y="36" width="253.5" height="304" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="74" y="36" width="284.5" height="219.0" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="74" y="255.0" width="284.5" height="85.0" fill="var(--accent-soft)"/>
+        <line x1="74.0" y1="36" x2="74.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="74.0" y1="340" x2="74.0" y2="346" stroke="var(--fg-3)"/><text x="74.0" y="359" text-anchor="middle" style="font-size:12.5px">32</text>
+        <line x1="181.6" y1="36" x2="181.6" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="181.6" y1="340" x2="181.6" y2="346" stroke="var(--fg-3)"/><text x="181.6" y="359" text-anchor="middle" style="font-size:12.5px">64</text>
+        <line x1="289.2" y1="36" x2="289.2" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="289.2" y1="340" x2="289.2" y2="346" stroke="var(--fg-3)"/><text x="289.2" y="359" text-anchor="middle" style="font-size:12.5px">128</text>
+        <line x1="396.8" y1="36" x2="396.8" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="396.8" y1="340" x2="396.8" y2="346" stroke="var(--fg-3)"/><text x="396.8" y="359" text-anchor="middle" style="font-size:12.5px">256</text>
+        <line x1="504.4" y1="36" x2="504.4" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="504.4" y1="340" x2="504.4" y2="346" stroke="var(--fg-3)"/><text x="504.4" y="359" text-anchor="middle" style="font-size:12.5px">512</text>
+        <line x1="612.0" y1="36" x2="612.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="612.0" y1="340" x2="612.0" y2="346" stroke="var(--fg-3)"/><text x="612.0" y="359" text-anchor="middle" style="font-size:12.5px">1024</text>
+        <line x1="74" y1="340.0" x2="612" y2="340.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="340.0" x2="74" y2="340.0" stroke="var(--fg-3)"/><text x="64" y="344.0" text-anchor="end" style="font-size:12.5px">1</text>
+        <line x1="74" y1="289.3" x2="612" y2="289.3" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="289.3" x2="74" y2="289.3" stroke="var(--fg-3)"/><text x="64" y="293.3" text-anchor="end" style="font-size:12.5px">2</text>
+        <line x1="74" y1="238.7" x2="612" y2="238.7" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="238.7" x2="74" y2="238.7" stroke="var(--fg-3)"/><text x="64" y="242.7" text-anchor="end" style="font-size:12.5px">4</text>
+        <line x1="74" y1="188.0" x2="612" y2="188.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="188.0" x2="74" y2="188.0" stroke="var(--fg-3)"/><text x="64" y="192.0" text-anchor="end" style="font-size:12.5px">8</text>
+        <line x1="74" y1="137.3" x2="612" y2="137.3" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="137.3" x2="74" y2="137.3" stroke="var(--fg-3)"/><text x="64" y="141.3" text-anchor="end" style="font-size:12.5px">16</text>
+        <line x1="74" y1="86.7" x2="612" y2="86.7" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="86.7" x2="74" y2="86.7" stroke="var(--fg-3)"/><text x="64" y="90.7" text-anchor="end" style="font-size:12.5px">32</text>
+        <line x1="74" y1="36.0" x2="612" y2="36.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="36.0" x2="74" y2="36.0" stroke="var(--fg-3)"/><text x="64" y="40.0" text-anchor="end" style="font-size:12.5px">64</text>
+        <line class="axis" x1="74" y1="36" x2="74" y2="340"/><line class="axis" x1="74" y1="340" x2="612" y2="340"/>
+        <line x1="358.5" y1="36" x2="358.5" y2="340" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <line x1="74" y1="255.0" x2="612" y2="255.0" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="364.5" y="50" style="fill:var(--bad)">执行器超时（tick p99 &gt; 200 ms）</text>
+        <text x="80" y="50" style="fill:var(--bad)">指令过时</text>
+        <text x="608" y="249.0" text-anchor="end" style="fill:var(--bad)">最短子任务 3.2 s</text>
+        <text x="80" y="332" style="fill:var(--accent-ink);font-weight:600">都满足</text>
+        <g opacity=".6"><line x1="146.4" y1="36" x2="146.4" y2="340" stroke="var(--fg-3)" stroke-width="1.5" stroke-dasharray="2 4"/><line x1="74" y1="281.7" x2="612" y2="281.7" stroke="var(--fg-3)" stroke-width="1.5" stroke-dasharray="2 4"/><text x="151.4" y="60" transform="rotate(90 151.4 60)" style="fill:var(--fg-2)">执行器单独运行 51 ms</text><text x="608" y="275.7" text-anchor="end" style="fill:var(--fg-2)">规划器单独运行 2.22 s</text></g>
+        <rect x="140.4" y="275.7" width="12" height="12" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="1.5"><title>两边各自单独运行：51 ms，2.22 s</title></rect>
+        <text x="343.0" y="380" text-anchor="middle">执行器 tick p99（ms，log₂ 刻度：每格翻倍）</text>
+        <text x="16" y="188.0" text-anchor="middle" transform="rotate(-90 16 188.0)">指令滞后 p99（s，log₂ 刻度）</text>
+        <g><circle cx="533.4" cy="171.8" r="7" fill="var(--surface)" stroke="var(--bad)" stroke-width="2"/><title>对照：MPS 默认（第二轮）617 ms，9.99 s，337 个 tick 超时</title></g>
+        <text x="533.4" y="158.8" text-anchor="middle" style="fill:var(--bad);paint-order:stroke;stroke:var(--surface);stroke-width:4px">对照：MPS 默认（337 个超时）</text>
+        <defs><marker id="opA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+        <line x1="284.3" y1="149.6" x2="285.5" y2="247.2" stroke="var(--fg-3)" stroke-width="2" marker-end="url(#opA)"/>
+        <g><circle cx="284.3" cy="140.6" r="7" fill="var(--surface)" stroke="var(--fg-3)" stroke-width="2.5"/><title>时间片，无回答前缀：124 ms，15.3 s，0 超时</title></g>
+        <g><circle cx="285.5" cy="258.2" r="7" fill="var(--fg-3)" stroke="var(--surface)" stroke-width="2"/><title>时间片 + 回答前缀：125 ms，3.06 s，0 超时</title></g>
+        <line x1="272.6" y1="187.3" x2="271.2" y2="253.7" stroke="var(--s1)" stroke-width="2" marker-end="url(#opA)"/>
+        <g><circle cx="272.6" cy="178.3" r="7" fill="var(--surface)" stroke="var(--s1)" stroke-width="2.5"/><title>MPS + 低优先级，无回答前缀：115 ms，9.13 s，0 超时</title></g>
+        <circle cx="271.2" cy="264.7" r="13" fill="none" stroke="var(--s3)" stroke-width="2"/>
+        <g><circle cx="271.2" cy="264.7" r="7" fill="var(--s3)" stroke="var(--surface)" stroke-width="2"/><title>MPS + 低优先级 + 回答前缀：114 ms，2.8 s，0 超时，两次 2.76 / 2.84 s</title></g>
+        <text x="296.3" y="144.6" style="fill:var(--fg-2);paint-order:stroke;stroke:var(--surface);stroke-width:4px">时间片 15.3 s</text>
+        <text x="284.6" y="182.3" style="fill:var(--s1);paint-order:stroke;stroke:var(--surface);stroke-width:4px">MPS + 低优先级 9.13 s</text>
+        <text x="299.5" y="252.2" style="fill:var(--fg-2);paint-order:stroke;stroke:var(--surface);stroke-width:4px">+ 回答前缀 3.06 s</text>
+        <text x="303.9" y="298.7" style="fill:var(--s3);font-weight:700;font-size:13px;paint-order:stroke;stroke:var(--surface);stroke-width:4px">最终 112–115 ms · 2.76–2.84 s</text>
+        <line x1="281.2" y1="273.7" x2="301.9" y2="288.7" stroke="var(--s3)" stroke-width="1.5"/>
+      </svg>
+      <p class="muted" style="margin:4px 0 0">Memory_Exploration/case1，8 张最近帧。最终配置跑两次，滞后 p99 相差 0.08 s。</p>
+    </div>
+  </div>
+</section>
+
+<!-- context length -->
+<section class="slide" id="s-ctx">
+  <style>
+    #s-ctx .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 6px; font-size: 13px; }
+    #s-ctx .seg-b { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+    #s-ctx .seg-b button { font: inherit; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); color: var(--fg-2); cursor: pointer; }
+    #s-ctx .seg-b button i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+    #s-ctx .seg-b button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+    #s-ctx .cp .seg, #s-ctx .cp .pt, #s-ctx .cp text { transition: opacity .25s; }
+    #s-ctx .cp .seg { opacity: .7; }
+    #s-ctx .cp .sl { display: none; }
+    #s-ctx svg.focus .cp:not(.on) { opacity: .12; }
+    #s-ctx svg.focus .cp.on .sl { display: block; }
+    #s-ctx svg.focus .cp .fl { display: none; }
+    #s-ctx .pt { cursor: default; }
+    #s-ctx .chartbox { position: relative; }
+    #s-ctx .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; line-height: 1.5; color: var(--fg-2); box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; z-index: 2; }
+    #s-ctx .tip b { color: var(--fg); }
+  </style>
+  <p class="kicker">上下文长度</p>
+  <h2>上下文越长，指令滞后的终点越高</h2>
+  <div class="pm">
+    <div class="side">
+      <div class="blk"><p class="lbl">怎么取长度</p><ul class="pt"><li>只改每次调用的最近帧张数（每张双视角 112 token）</li><li>每档对应一种已发表的高层设置，按输入 token 对齐</li></ul></div>
+      <div class="blk"><p class="lbl">四档（最终配置）</p>
+        <div class="tbl"><table style="font-size:13px">
+          <tr><th>张数</th><th class="wrap">来源</th><th class="num">输入 token</th><th class="num">滞后 p99 单独 / 共置</th></tr>
+          <tr><td>1</td><td>Hi Robot</td><td class="num">1.4k</td><td class="num">1.84 / 2.15 s</td></tr>
+          <tr class="hl"><td><b>8</b></td><td><b>MemER 默认</b></td><td class="num">1.7k</td><td class="num">2.12 / 2.87 s</td></tr>
+          <tr><td>32</td><td class="wrap">MemER 长历史；VoLoAgent；RoboTwin 三相机</td><td class="num">4.5k</td><td class="num bad">6.92 / 10.5 s</td></tr>
+          <tr><td>45</td><td class="wrap">VoLoAgent 720p 腕部</td><td class="num">6.1k</td><td class="num bad">9.36 / 12.1 s</td></tr>
+        </table></div></div>
+      <div class="blk res"><p class="lbl">结果</p><ul class="pt"><li>低优先级在每档都使执行器零超时（tick p99 110–115 ms）</li><li>回答前缀是每档降得最多的一步（1 张 9.96 → 3.02 s，45 张 25.4 → 11.6 s）</li><li>8 到 32 张之间越过 3.2 s；32 张时规划器单独运行就已过时</li></ul></div>
+    </div>
+    <div class="card" style="padding:10px 12px">
+      <div class="ctl">
+        <div class="seg-b" role="group" aria-label="选择上下文长度"><button type="button" class="on" data-n="all">全部</button><button type="button" data-n="1"><i style="background:var(--s1)"></i>1 张</button><button type="button" data-n="8"><i style="background:var(--s3)"></i>8 张</button><button type="button" data-n="32"><i style="background:var(--s2)"></i>32 张</button><button type="button" data-n="45"><i style="background:var(--s4)"></i>45 张</button></div>
+      </div>
+      <div class="chartbox">
+        <svg viewBox="0 0 630 395" width="100%" role="img" aria-label="四种上下文长度从时间片起点到最终配置的运行点路径">
+        <rect x="295.1" y="36" width="316.9" height="304" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="74" y="36" width="221.1" height="219.0" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="74" y="255.0" width="221.1" height="85.0" fill="var(--accent-soft)"/>
+        <line x1="74.0" y1="36" x2="74.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="74.0" y1="340" x2="74.0" y2="346" stroke="var(--fg-3)"/><text x="74.0" y="359" text-anchor="middle" style="font-size:12.5px">64</text>
+        <line x1="208.5" y1="36" x2="208.5" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="208.5" y1="340" x2="208.5" y2="346" stroke="var(--fg-3)"/><text x="208.5" y="359" text-anchor="middle" style="font-size:12.5px">128</text>
+        <line x1="343.0" y1="36" x2="343.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="343.0" y1="340" x2="343.0" y2="346" stroke="var(--fg-3)"/><text x="343.0" y="359" text-anchor="middle" style="font-size:12.5px">256</text>
+        <line x1="477.5" y1="36" x2="477.5" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="477.5" y1="340" x2="477.5" y2="346" stroke="var(--fg-3)"/><text x="477.5" y="359" text-anchor="middle" style="font-size:12.5px">512</text>
+        <line x1="612.0" y1="36" x2="612.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="612.0" y1="340" x2="612.0" y2="346" stroke="var(--fg-3)"/><text x="612.0" y="359" text-anchor="middle" style="font-size:12.5px">1024</text>
+        <line x1="74" y1="340.0" x2="612" y2="340.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="340.0" x2="74" y2="340.0" stroke="var(--fg-3)"/><text x="64" y="344.0" text-anchor="end" style="font-size:12.5px">1</text>
+        <line x1="74" y1="289.3" x2="612" y2="289.3" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="289.3" x2="74" y2="289.3" stroke="var(--fg-3)"/><text x="64" y="293.3" text-anchor="end" style="font-size:12.5px">2</text>
+        <line x1="74" y1="238.7" x2="612" y2="238.7" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="238.7" x2="74" y2="238.7" stroke="var(--fg-3)"/><text x="64" y="242.7" text-anchor="end" style="font-size:12.5px">4</text>
+        <line x1="74" y1="188.0" x2="612" y2="188.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="188.0" x2="74" y2="188.0" stroke="var(--fg-3)"/><text x="64" y="192.0" text-anchor="end" style="font-size:12.5px">8</text>
+        <line x1="74" y1="137.3" x2="612" y2="137.3" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="137.3" x2="74" y2="137.3" stroke="var(--fg-3)"/><text x="64" y="141.3" text-anchor="end" style="font-size:12.5px">16</text>
+        <line x1="74" y1="86.7" x2="612" y2="86.7" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="86.7" x2="74" y2="86.7" stroke="var(--fg-3)"/><text x="64" y="90.7" text-anchor="end" style="font-size:12.5px">32</text>
+        <line x1="74" y1="36.0" x2="612" y2="36.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="36.0" x2="74" y2="36.0" stroke="var(--fg-3)"/><text x="64" y="40.0" text-anchor="end" style="font-size:12.5px">64</text>
+        <line class="axis" x1="74" y1="36" x2="74" y2="340"/><line class="axis" x1="74" y1="340" x2="612" y2="340"/>
+        <line x1="295.1" y1="36" x2="295.1" y2="340" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <line x1="74" y1="255.0" x2="612" y2="255.0" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="301.1" y="50" style="fill:var(--bad)">执行器超时（&gt; 200 ms）</text>
+        <text x="80" y="50" style="fill:var(--bad)">指令过时</text>
+        <text x="608" y="249.0" text-anchor="end" style="fill:var(--bad)">最短子任务 3.2 s</text>
+        <text x="80" y="332" style="fill:var(--accent-ink);font-weight:600">都满足</text>
+        <text x="343.0" y="380" text-anchor="middle">执行器 tick p99（ms，log₂ 刻度：每格翻倍）</text>
+        <text x="16" y="188.0" text-anchor="middle" transform="rotate(-90 16 188.0)">指令滞后 p99（s，log₂ 刻度）</text>
+        <g class="cp" data-n="1"><line class="seg" data-k="1" x1="202.3" y1="158.1" x2="504.0" y2="153.9" stroke="var(--s1)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="2" x1="504.0" y1="153.9" x2="179.1" y2="172.0" stroke="var(--s1)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="3" x1="179.1" y1="172.0" x2="179.1" y2="259.2" stroke="var(--s1)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="4" x1="179.1" y1="259.2" x2="182.6" y2="284.0" stroke="var(--s1)" stroke-width="2.2" stroke-linecap="round"/><g class="pt" data-k="0" data-tip="1 张 · 时间片（起点）|执行器 tick p99 124 ms（超时 0 / 1377）|指令滞后 p99 12.04 s"><rect x="197.3" y="153.1" width="10" height="10" fill="var(--surface)" stroke="var(--s1)" stroke-width="2"/><circle cx="202.3" cy="158.1" r="12" fill="transparent"/></g><text class="sl" data-k="0" x="202.3" y="147.1" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">时间片 12.04 s</text><g class="pt" data-k="1" data-tip="1 张 · MPS 默认|执行器 tick p99 587 ms（超时 288 / 1377）|指令滞后 p99 12.75 s"><circle cx="504.0" cy="153.9" r="4.5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="504.0" cy="153.9" r="12" fill="transparent"/></g><text class="sl" data-k="1" x="504.0" y="173.9" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">MPS 默认 12.75 s</text><g class="pt" data-k="2" data-tip="1 张 · + 低优先级|执行器 tick p99 110 ms（超时 0 / 1377）|指令滞后 p99 9.96 s"><circle cx="179.1" cy="172.0" r="4.5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="179.1" cy="172.0" r="12" fill="transparent"/></g><text class="sl" data-k="2" x="167.1" y="176.0" text-anchor="end" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">低优先级 9.96 s</text><g class="pt" data-k="3" data-tip="1 张 · + 回答前缀|执行器 tick p99 110 ms（超时 0 / 1377）|指令滞后 p99 3.02 s"><circle cx="179.1" cy="259.2" r="4.5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="179.1" cy="259.2" r="12" fill="transparent"/></g><g class="pt" data-k="4" data-tip="1 张 · 最终（前缀复用默认开启）|执行器 tick p99 112 ms（超时 0 / 1377）|指令滞后 p99 2.15 s|规划器单独运行 1.84 s"><circle cx="182.6" cy="284.0" r="9" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/><text x="182.6" y="288.0" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600;pointer-events:none">1</text><circle cx="182.6" cy="284.0" r="12" fill="transparent"/></g><g class="sl" data-k="3"><line x1="185.1" y1="259.2" x2="209.6" y2="259.2" stroke="var(--fg-3)" stroke-width=".8"/><text x="212.6" y="263.2" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">回答前缀 3.02 s</text></g><g class="sl" data-k="4"><line x1="193.6" y1="284.0" x2="209.6" y2="284.0" stroke="var(--fg-3)" stroke-width=".8"/><text x="212.6" y="288.0" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">最终 2.15 s</text></g><text class="fl" x="196.6" y="288.0" style="fill:var(--fg);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">1 张 2.15 s</text></g>
+        <g class="cp" data-n="8"><line class="seg" data-k="1" x1="205.4" y1="64.4" x2="513.7" y2="171.8" stroke="var(--s3)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="2" x1="513.7" y1="171.8" x2="187.7" y2="129.1" stroke="var(--s3)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="3" x1="187.7" y1="129.1" x2="179.1" y2="253.6" stroke="var(--s3)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="4" x1="179.1" y1="253.6" x2="187.7" y2="262.9" stroke="var(--s3)" stroke-width="2.2" stroke-linecap="round"/><g class="pt" data-k="0" data-tip="8 张 · 时间片（起点）|执行器 tick p99 126 ms（超时 0 / 1377）|指令滞后 p99 43.4 s|时间片点在 graph 修复前测得"><rect x="200.4" y="59.4" width="10" height="10" fill="var(--surface)" stroke="var(--s3)" stroke-width="2"/><circle cx="205.4" cy="64.4" r="12" fill="transparent"/></g><text class="sl" data-k="0" x="205.4" y="53.4" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">时间片 43.4 s</text><g class="pt" data-k="1" data-tip="8 张 · MPS 默认|执行器 tick p99 617 ms（超时 337 / 1377）|指令滞后 p99 9.99 s"><circle cx="513.7" cy="171.8" r="4.5" fill="var(--s3)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="513.7" cy="171.8" r="12" fill="transparent"/></g><text class="sl" data-k="1" x="513.7" y="191.8" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">MPS 默认 9.99 s</text><g class="pt" data-k="2" data-tip="8 张 · + 低优先级|执行器 tick p99 115 ms（超时 0 / 1377）|指令滞后 p99 17.9 s"><circle cx="187.7" cy="129.1" r="4.5" fill="var(--s3)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="187.7" cy="129.1" r="12" fill="transparent"/></g><text class="sl" data-k="2" x="175.7" y="133.1" text-anchor="end" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">低优先级 17.9 s</text><g class="pt" data-k="3" data-tip="8 张 · + 回答前缀|执行器 tick p99 110 ms（超时 0 / 1377）|指令滞后 p99 3.26 s"><circle cx="179.1" cy="253.6" r="4.5" fill="var(--s3)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="179.1" cy="253.6" r="12" fill="transparent"/></g><g class="pt" data-k="4" data-tip="8 张 · 最终（前缀复用默认开启）|执行器 tick p99 115 ms（超时 0 / 1377）|指令滞后 p99 2.87 s|规划器单独运行 2.12 s"><circle cx="187.7" cy="262.9" r="13" fill="none" stroke="var(--s3)" stroke-width="2"/><circle cx="187.7" cy="262.9" r="9" fill="var(--s3)" stroke="var(--surface)" stroke-width="2"/><text x="187.7" y="266.9" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600;pointer-events:none">8</text><circle cx="187.7" cy="262.9" r="12" fill="transparent"/></g><g class="sl" data-k="3"><line x1="185.1" y1="253.6" x2="214.7" y2="250.8" stroke="var(--fg-3)" stroke-width=".8"/><text x="217.7" y="254.8" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">回答前缀 3.26 s</text></g><g class="sl" data-k="4"><line x1="198.7" y1="262.9" x2="214.7" y2="265.8" stroke="var(--fg-3)" stroke-width=".8"/><text x="217.7" y="269.8" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">最终 2.87 s</text></g><text class="fl" x="205.7" y="266.9" style="fill:var(--fg);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">8 张 2.87 s</text></g>
+        <g class="cp" data-n="32"><line class="seg" data-k="1" x1="203.9" y1="102.8" x2="549.0" y2="140.0" stroke="var(--s2)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="2" x1="549.0" y1="140.0" x2="179.1" y2="125.1" stroke="var(--s2)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="3" x1="179.1" y1="125.1" x2="180.8" y2="179.2" stroke="var(--s2)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="4" x1="180.8" y1="179.2" x2="179.1" y2="168.4" stroke="var(--s2)" stroke-width="2.2" stroke-linecap="round"/><g class="pt" data-k="0" data-tip="32 张 · 时间片（起点）|执行器 tick p99 125 ms（超时 0 / 1377）|指令滞后 p99 25.67 s"><rect x="198.9" y="97.8" width="10" height="10" fill="var(--surface)" stroke="var(--s2)" stroke-width="2"/><circle cx="203.9" cy="102.8" r="12" fill="transparent"/></g><text class="sl" data-k="0" x="203.9" y="91.8" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">时间片 25.67 s</text><g class="pt" data-k="1" data-tip="32 张 · MPS 默认|执行器 tick p99 740 ms（超时 309 / 1377）|指令滞后 p99 15.43 s"><circle cx="549.0" cy="140.0" r="4.5" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="549.0" cy="140.0" r="12" fill="transparent"/></g><text class="sl" data-k="1" x="549.0" y="160.0" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">MPS 默认 15.43 s</text><g class="pt" data-k="2" data-tip="32 张 · + 低优先级|执行器 tick p99 110 ms（超时 0 / 1377）|指令滞后 p99 18.92 s"><circle cx="179.1" cy="125.1" r="4.5" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="179.1" cy="125.1" r="12" fill="transparent"/></g><text class="sl" data-k="2" x="167.1" y="129.1" text-anchor="end" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">低优先级 18.92 s</text><g class="pt" data-k="3" data-tip="32 张 · + 回答前缀|执行器 tick p99 111 ms（超时 0 / 1377）|指令滞后 p99 9.02 s"><circle cx="180.8" cy="179.2" r="4.5" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="180.8" cy="179.2" r="12" fill="transparent"/></g><g class="pt" data-k="4" data-tip="32 张 · 最终（前缀复用默认开启）|执行器 tick p99 110 ms（超时 0 / 1377）|指令滞后 p99 10.46 s|规划器单独运行 6.92 s"><circle cx="179.1" cy="168.4" r="9" fill="var(--s2)" stroke="var(--surface)" stroke-width="2"/><text x="179.1" y="172.4" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600;pointer-events:none">32</text><circle cx="179.1" cy="168.4" r="12" fill="transparent"/></g><g class="sl" data-k="4"><line x1="190.1" y1="168.4" x2="207.8" y2="166.3" stroke="var(--fg-3)" stroke-width=".8"/><text x="210.8" y="170.3" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">最终 10.46 s</text></g><g class="sl" data-k="3"><line x1="186.8" y1="179.2" x2="207.8" y2="181.3" stroke="var(--fg-3)" stroke-width=".8"/><text x="210.8" y="185.3" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">回答前缀 9.02 s</text></g><text class="fl" x="193.1" y="177.5" style="fill:var(--fg);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">32 张 10.46 s</text></g>
+        <g class="cp" data-n="45"><line class="seg" data-k="1" x1="202.3" y1="99.3" x2="562.1" y2="153.5" stroke="var(--s4)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="2" x1="562.1" y1="153.5" x2="182.6" y2="103.5" stroke="var(--s4)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="3" x1="182.6" y1="103.5" x2="179.1" y2="161.2" stroke="var(--s4)" stroke-width="2.2" stroke-linecap="round"/><line class="seg" data-k="4" x1="179.1" y1="161.2" x2="180.8" y2="157.5" stroke="var(--s4)" stroke-width="2.2" stroke-linecap="round"/><g class="pt" data-k="0" data-tip="45 张 · 时间片（起点）|执行器 tick p99 124 ms（超时 0 / 1377）|指令滞后 p99 26.93 s"><rect x="197.3" y="94.3" width="10" height="10" fill="var(--surface)" stroke="var(--s4)" stroke-width="2"/><circle cx="202.3" cy="99.3" r="12" fill="transparent"/></g><text class="sl" data-k="0" x="202.3" y="88.3" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">时间片 26.93 s</text><g class="pt" data-k="1" data-tip="45 张 · MPS 默认|执行器 tick p99 792 ms（超时 349 / 1377）|指令滞后 p99 12.82 s"><circle cx="562.1" cy="153.5" r="4.5" fill="var(--s4)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="562.1" cy="153.5" r="12" fill="transparent"/></g><text class="sl" data-k="1" x="562.1" y="173.5" text-anchor="middle" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">MPS 默认 12.82 s</text><g class="pt" data-k="2" data-tip="45 张 · + 低优先级|执行器 tick p99 112 ms（超时 0 / 1377）|指令滞后 p99 25.42 s"><circle cx="182.6" cy="103.5" r="4.5" fill="var(--s4)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="182.6" cy="103.5" r="12" fill="transparent"/></g><text class="sl" data-k="2" x="170.6" y="107.5" text-anchor="end" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">低优先级 25.42 s</text><g class="pt" data-k="3" data-tip="45 张 · + 回答前缀|执行器 tick p99 110 ms（超时 0 / 1377）|指令滞后 p99 11.55 s"><circle cx="179.1" cy="161.2" r="4.5" fill="var(--s4)" stroke="var(--surface)" stroke-width="1.5"/><circle cx="179.1" cy="161.2" r="12" fill="transparent"/></g><g class="pt" data-k="4" data-tip="45 张 · 最终（前缀复用默认开启）|执行器 tick p99 111 ms（超时 0 / 1377）|指令滞后 p99 12.14 s|规划器单独运行 9.36 s"><circle cx="180.8" cy="157.5" r="9" fill="var(--s4)" stroke="var(--surface)" stroke-width="2"/><text x="180.8" y="161.5" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600;pointer-events:none">45</text><circle cx="180.8" cy="157.5" r="12" fill="transparent"/></g><g class="sl" data-k="4"><line x1="191.8" y1="157.5" x2="207.8" y2="151.8" stroke="var(--fg-3)" stroke-width=".8"/><text x="210.8" y="155.8" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">最终 12.14 s</text></g><g class="sl" data-k="3"><line x1="185.1" y1="161.2" x2="207.8" y2="166.8" stroke="var(--fg-3)" stroke-width=".8"/><text x="210.8" y="170.8" style="font-size:12px;fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">回答前缀 11.55 s</text></g><text class="fl" x="194.8" y="161.5" style="fill:var(--fg);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">45 张 12.14 s</text></g>
+        </svg>
+        <div class="tip" hidden></div>
+      </div>
+      <p class="muted" style="margin:4px 0 6px;font-size:13px">每条路径：时间片 → MPS 默认 → 低优先级 → 回答前缀 → 最终配置（大圆）。点选长度看单条路径，悬停看数值。</p>
+      <p class="muted" style="margin:0">来源：Hi Robot arXiv 2502.19417；MemER arXiv 2510.20328；VoLoAgent 与 RoboTwin 三相机按输入 token 对齐。</p>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var root = document.getElementById('s-ctx'), svg = root.querySelector('svg'), tip = root.querySelector('.tip'), box = root.querySelector('.chartbox');
+    root.querySelectorAll('.seg-b button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = b.getAttribute('data-n');
+        root.querySelectorAll('.seg-b button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        svg.classList.toggle('focus', n !== 'all');
+        root.querySelectorAll('.cp').forEach(function (g) { g.classList.toggle('on', g.getAttribute('data-n') === n); });
+        b.blur();
+      });
+    });
+    root.querySelectorAll('.pt').forEach(function (p) {
+      p.addEventListener('mouseenter', function () {
+        var parts = p.getAttribute('data-tip').split('|');
+        tip.innerHTML = '<b>' + parts[0] + '</b><br>' + parts.slice(1).join('<br>');
+        tip.hidden = false;
+        var r = p.getBoundingClientRect(), bb = box.getBoundingClientRect();
+        var x = r.left + r.width / 2 - bb.left, y = r.top - bb.top;
+        tip.style.left = Math.min(Math.max(x - tip.offsetWidth / 2, 0), bb.width - tip.offsetWidth) + 'px';
+        tip.style.top = (y - tip.offsetHeight - 8 < 0 ? r.bottom - bb.top + 8 : y - tip.offsetHeight - 8) + 'px';
+      });
+      p.addEventListener('mouseleave', function () { tip.hidden = true; });
+    });
+  })();
+  </script>
+</section>
+
+<!-- context budget -->
+<section class="slide" id="s-budget">
+  <p class="kicker">上下文预算</p>
+  <h2>满足滞后约束的边界上下文长度约 1.8k token</h2>
+  <div class="pm">
+    <div class="side">
+      <div class="blk"><p class="lbl">指令滞后由 L 序列决定</p><ul class="pt"><li>第 k 次调用的决策到达时，滞后为 L<sub>k</sub></li><li>它用到第 k+1 次调用结束，滞后涨到 L<sub>k</sub> + L<sub>k+1</sub></li><li>用规划器的 L 序列模拟这条锯齿、按时间取 p99，与执行器和回放无关</li></ul></div>
+      <div class="blk"><p class="lbl">边界上下文长度</p><ul class="pt"><li>模拟滞后 p99 ≤ 最短子任务（3.2 s）的最大长度</li><li>共置约 1.8k token（11 张最近帧），单独约 2.1k（13 张）</li><li>MemER 默认 8 张在内；32 张以上的已发表设置都在外</li></ul></div>
+      <div class="blk res"><p class="lbl">检验</p><ul class="pt"><li>共置 10 张：模拟 3.01 s，实测 3.10 s</li><li>共置 12 张：3.48 对 3.44 s；网格对齐后 3.34 对 3.29 s</li></ul></div>
+    </div>
+    <div class="card" style="padding:10px 12px">
+      <svg viewBox="0 0 630 380" width="100%" role="img" aria-label="模拟指令滞后 p99 随最近帧张数的曲线">
+        <rect x="64" y="30" width="548" height="220.0" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="64" y="250.0" width="548" height="80.0" fill="var(--accent-soft)"/>
+        <line x1="64.0" y1="30" x2="64.0" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="64.0" y="348" text-anchor="middle" style="font-size:12.5px">0</text>
+        <line x1="155.3" y1="30" x2="155.3" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="155.3" y="348" text-anchor="middle" style="font-size:12.5px">8</text>
+        <line x1="246.7" y1="30" x2="246.7" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="246.7" y="348" text-anchor="middle" style="font-size:12.5px">16</text>
+        <line x1="338.0" y1="30" x2="338.0" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="338.0" y="348" text-anchor="middle" style="font-size:12.5px">24</text>
+        <line x1="429.3" y1="30" x2="429.3" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="429.3" y="348" text-anchor="middle" style="font-size:12.5px">32</text>
+        <line x1="520.7" y1="30" x2="520.7" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="520.7" y="348" text-anchor="middle" style="font-size:12.5px">40</text>
+        <line x1="612.0" y1="30" x2="612.0" y2="330" stroke="var(--line-2)" stroke-width=".8"/><text x="612.0" y="348" text-anchor="middle" style="font-size:12.5px">48</text>
+        <line x1="64" y1="330.0" x2="612" y2="330.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="334.0" text-anchor="end" style="font-size:12.5px">0</text>
+        <line x1="64" y1="280.0" x2="612" y2="280.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="284.0" text-anchor="end" style="font-size:12.5px">2</text>
+        <line x1="64" y1="230.0" x2="612" y2="230.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="234.0" text-anchor="end" style="font-size:12.5px">4</text>
+        <line x1="64" y1="180.0" x2="612" y2="180.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="184.0" text-anchor="end" style="font-size:12.5px">6</text>
+        <line x1="64" y1="130.0" x2="612" y2="130.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="134.0" text-anchor="end" style="font-size:12.5px">8</text>
+        <line x1="64" y1="80.0" x2="612" y2="80.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="84.0" text-anchor="end" style="font-size:12.5px">10</text>
+        <line x1="64" y1="30.0" x2="612" y2="30.0" stroke="var(--line-2)" stroke-width=".8"/><text x="56" y="34.0" text-anchor="end" style="font-size:12.5px">12</text>
+        <line class="axis" x1="64" y1="30" x2="64" y2="330"/><line class="axis" x1="64" y1="330" x2="612" y2="330"/>
+        <line x1="64" y1="250.0" x2="612" y2="250.0" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="608" y="244.0" text-anchor="end" style="fill:var(--bad);paint-order:stroke;stroke:var(--surface);stroke-width:4px">最短子任务 3.2 s</text>
+        <text x="70" y="44" style="fill:var(--bad)">指令过时</text>
+        <line x1="155.3" y1="330" x2="155.3" y2="322" stroke="var(--fg-2)" stroke-width="2"/>
+        <line x1="429.3" y1="330" x2="429.3" y2="322" stroke="var(--fg-2)" stroke-width="2"/>
+        <line x1="577.8" y1="330" x2="577.8" y2="322" stroke="var(--fg-2)" stroke-width="2"/>
+        <line x1="189.6" y1="250.0" x2="189.6" y2="330" stroke="var(--s1)" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <text x="195.6" y="286.0" style="fill:var(--s1);font-size:12.5px;font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">共置预算 ≈ 11 张（1.8k token）</text>
+        <line x1="212.4" y1="250.0" x2="212.4" y2="330" stroke="var(--fg-2)" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <text x="218.4" y="302.0" style="fill:var(--fg-2);font-size:12.5px;font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">单独预算 ≈ 13 张（2.1k token）</text>
+        <polyline points="75.4,278.8 155.3,273.2 178.2,266.5 201.0,258.2 223.8,238.5 246.7,227.2 292.3,210.0 338.0,190.5 429.3,158.0 577.8,96.0" fill="none" stroke="var(--fg-3)" stroke-width="2"/>
+        <circle cx="75.4" cy="278.8" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>1 张单独运行：输入 1418 token，模拟指令滞后 p99 2.05 s（L p50 + p99 = 2.07 s）</title></circle>
+        <circle cx="155.3" cy="273.2" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>8 张单独运行：输入 1686 token，模拟指令滞后 p99 2.27 s（L p50 + p99 = 2.43 s）</title></circle>
+        <circle cx="178.2" cy="266.5" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>10 张单独运行：输入 1693 token，模拟指令滞后 p99 2.54 s（L p50 + p99 = 2.59 s）</title></circle>
+        <circle cx="201.0" cy="258.2" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>12 张单独运行：输入 1945 token，模拟指令滞后 p99 2.87 s（L p50 + p99 = 3.04 s）</title></circle>
+        <circle cx="223.8" cy="238.5" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>14 张单独运行：输入 2319 token，模拟指令滞后 p99 3.66 s（L p50 + p99 = 3.82 s）</title></circle>
+        <circle cx="246.7" cy="227.2" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>16 张单独运行：输入 2449 token，模拟指令滞后 p99 4.11 s（L p50 + p99 = 4.18 s）</title></circle>
+        <circle cx="292.3" cy="210.0" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>20 张单独运行：输入 2953 token，模拟指令滞后 p99 4.80 s（L p50 + p99 = 4.97 s）</title></circle>
+        <circle cx="338.0" cy="190.5" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>24 张单独运行：输入 3457 token，模拟指令滞后 p99 5.58 s（L p50 + p99 = 5.72 s）</title></circle>
+        <circle cx="429.3" cy="158.0" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>32 张单独运行：输入 4465 token，模拟指令滞后 p99 6.88 s（L p50 + p99 = 6.97 s）</title></circle>
+        <circle cx="577.8" cy="96.0" r="4.5" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>45 张单独运行：输入 6103 token，模拟指令滞后 p99 9.36 s（L p50 + p99 = 9.61 s）</title></circle>
+        <polyline points="75.4,274.5 155.3,256.5 178.2,254.8 201.0,243.0 429.3,122.5 577.8,53.0" fill="none" stroke="var(--s1)" stroke-width="2"/>
+        <circle cx="75.4" cy="274.5" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>1 张共置：模拟指令滞后 p99 2.22 s，实测 2.04 s（L p50 + p99 = 2.32 s）</title></circle>
+        <path d="M70.4 279.0 h10" stroke="var(--s3)" stroke-width="2.5"><title>1 张共置实测指令滞后 p99 2.04 s</title></path>
+        <circle cx="155.3" cy="256.5" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>8 张共置：模拟指令滞后 p99 2.94 s，实测 2.92 s（L p50 + p99 = 3.07 s）</title></circle>
+        <path d="M150.3 257.0 h10" stroke="var(--s3)" stroke-width="2.5"><title>8 张共置实测指令滞后 p99 2.92 s</title></path>
+        <circle cx="178.2" cy="254.8" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>10 张共置：模拟指令滞后 p99 3.01 s，实测 3.10 s（L p50 + p99 = 3.11 s）</title></circle>
+        <path d="M173.2 252.5 h10" stroke="var(--s3)" stroke-width="2.5"><title>10 张共置实测指令滞后 p99 3.1 s</title></path>
+        <circle cx="201.0" cy="243.0" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>12 张共置：模拟指令滞后 p99 3.48 s，实测 3.44 s（L p50 + p99 = 3.51 s）</title></circle>
+        <path d="M196.0 244.0 h10" stroke="var(--s3)" stroke-width="2.5"><title>12 张共置实测指令滞后 p99 3.44 s</title></path>
+        <circle cx="429.3" cy="122.5" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>32 张共置：模拟指令滞后 p99 8.30 s，实测 8.54 s（L p50 + p99 = 8.49 s）</title></circle>
+        <path d="M424.3 116.5 h10" stroke="var(--s3)" stroke-width="2.5"><title>32 张共置实测指令滞后 p99 8.54 s</title></path>
+        <circle cx="577.8" cy="53.0" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>45 张共置：模拟指令滞后 p99 11.08 s，实测 10.79 s（L p50 + p99 = 11.25 s）</title></circle>
+        <path d="M572.8 60.3 h10" stroke="var(--s3)" stroke-width="2.5"><title>45 张共置实测指令滞后 p99 10.79 s</title></path>
+        <path d="M196.0 247.8 h10" stroke="var(--s3)" stroke-width="2.5"><title>12 张共置，最近帧对齐网格：实测指令滞后 p99 3.29 s</title></path>
+        <path d="M201.0 256.8 l6 6 l-6 6 l-6 -6 z" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="2"><title>12 张单独，最近帧对齐网格：模拟指令滞后 p99 2.69 s</title></path>
+        <path d="M201.0 240.5 l6 6 l-6 6 l-6 -6 z" fill="var(--surface)" stroke="var(--s1)" stroke-width="2"><title>12 张共置，最近帧对齐网格：模拟指令滞后 p99 3.34 s，实测 3.29 s</title></path>
+        <text x="571.8" y="43.0" text-anchor="end" style="fill:var(--s1);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">共置</text>
+        <text x="571.8" y="116.0" text-anchor="end" style="fill:var(--fg-2);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px">单独运行</text>
+        <text x="338.0" y="368" text-anchor="middle">每次调用的最近帧张数（每张双视角 112 token）</text>
+        <text x="14" y="180.0" text-anchor="middle" transform="rotate(-90 14 180.0)">秒</text>
+      </svg>
+      <p class="legend"><span><i style="background:var(--s1)"></i>共置 · 模拟滞后 p99</span><span><i style="background:var(--fg-3)"></i>单独运行 · 模拟滞后 p99</span><span><i style="background:var(--s3)"></i>共置实测指令滞后 p99</span><span>◇ 最近帧对齐网格后（第十四轮，12 张）</span></p>
+      <p class="muted" style="margin:4px 0 0">Memory_Exploration/case1，最终配置。横轴短竖线：8、32、45 张三种已发表设置。</p>
+    </div>
+  </div>
+</section>
+
+<!-- components -->
+<section class="slide" id="s-comp">
+  <p class="kicker">L 的组成</p>
+  <h2>prefill 是 L 的大头；decode 与 ViT 的增长已定位</h2>
+  <div class="card" style="padding:10px 14px">
+    <svg viewBox="0 0 700 150" width="100%" role="img" aria-label="规划器单次调用按阶段分解">
+        <text x="110" y="34" text-anchor="end" style="fill:var(--fg)">8 张 · 单独</text>
+        <rect x="120.0" y="18" width="1.0" height="24" rx="3" fill="var(--fg-3)"><title>8 张 · 单独 · 预处理：8.6 ms</title></rect>
+        <rect x="121.0" y="18" width="5.5" height="24" rx="3" fill="var(--s4)"><title>8 张 · 单独 · ViT：66 ms</title></rect>
+        <rect x="128.5" y="18" width="61.2" height="24" rx="3" fill="var(--s1)"><title>8 张 · 单独 · prefill：553 ms</title></rect>
+        <text x="160.1" y="34" text-anchor="middle" style="fill:#fff;font-size:12px">553</text>
+        <rect x="191.7" y="18" width="39.8" height="24" rx="3" fill="var(--s3)"><title>8 张 · 单独 · decode：366 ms</title></rect>
+        <text x="212.6" y="34" text-anchor="middle" style="fill:#fff;font-size:12px">366</text>
+        <text x="239.6" y="34" style="fill:var(--fg);font-weight:600">0.99 s</text>
+        <text x="110" y="80" text-anchor="end" style="fill:var(--fg)">32 张 · 单独</text>
+        <rect x="120.0" y="64" width="1.0" height="24" rx="3" fill="var(--fg-3)"><title>32 张 · 单独 · 预处理：20.5 ms</title></rect>
+        <rect x="122.3" y="64" width="42.1" height="24" rx="3" fill="var(--s4)"><title>32 张 · 单独 · ViT：386 ms</title></rect>
+        <text x="144.4" y="80" text-anchor="middle" style="fill:#fff;font-size:12px">386</text>
+        <rect x="166.5" y="64" width="264.6" height="24" rx="3" fill="var(--s1)"><title>32 张 · 单独 · prefill：2333 ms</title></rect>
+        <text x="299.8" y="80" text-anchor="middle" style="fill:#fff;font-size:12px">2333</text>
+        <rect x="433.1" y="64" width="96.6" height="24" rx="3" fill="var(--s3)"><title>32 张 · 单独 · decode：863 ms</title></rect>
+        <text x="482.4" y="80" text-anchor="middle" style="fill:#fff;font-size:12px">863</text>
+        <text x="537.7" y="80" style="fill:var(--fg);font-weight:600">3.60 s</text>
+        <text x="110" y="126" text-anchor="end" style="fill:var(--fg)">32 张 · 共置</text>
+        <rect x="120.0" y="110" width="1.0" height="24" rx="3" fill="var(--fg-3)"><title>32 张 · 共置 · 预处理：20.5 ms</title></rect>
+        <rect x="122.3" y="110" width="32.7" height="24" rx="3" fill="var(--s4)"><title>32 张 · 共置 · ViT：304 ms</title></rect>
+        <rect x="157.1" y="110" width="317.3" height="24" rx="3" fill="var(--s1)"><title>32 张 · 共置 · prefill：2794 ms</title></rect>
+        <text x="316.7" y="126" text-anchor="middle" style="fill:#fff;font-size:12px">2794</text>
+        <rect x="476.4" y="110" width="106.1" height="24" rx="3" fill="var(--s3)"><title>32 张 · 共置 · decode：946 ms</title></rect>
+        <text x="530.5" y="126" text-anchor="middle" style="fill:#fff;font-size:12px">946</text>
+        <text x="590.5" y="126" style="fill:var(--fg);font-weight:600">4.06 s</text>
+    </svg>
+    <p class="legend"><span><i style="background:var(--fg-3)"></i>预处理</span><span><i style="background:var(--s4)"></i>ViT</span><span><i style="background:var(--s1)"></i>prefill</span><span><i style="background:var(--s3)"></i>decode</span></p>
+  </div>
+  <div class="cols3" style="margin-top:14px">
+    <div class="card"><h3>prefill：约 70 % 在三类 kernel</h3><ul class="pt"><li>32 张单独：线性注意力 29 %、FP4 GEMM 25 %、MLP 激活与量化 17 %</li><li>全注意力超线性：<code>kernel_mha</code> 56 → 362 ms（8 → 32 张）</li><li>GPU 无空闲：忙碌与墙钟差 &lt; 1 %</li></ul></div>
+    <div class="card"><h3>decode：前向次数变多，不是变慢</h3><ul class="pt"><li>每次 verify 前向约 87 ms，32 张时前向次数翻倍</li><li>原因：MTP 提示尾 prefill 在 3072–6144 token 只覆盖末尾 512 个</li><li>覆盖整段：decode 696 → 436 ms，prefill 只多 15 ms</li></ul></div>
+    <div class="card"><h3>ViT：最近帧对齐固定网格（已修）</h3><ul class="pt"><li>原来以最新帧为锚点取帧，两次调用不共享帧，ViT 缓存失效</li><li>改为绝对 0.5 s 网格：12 张时每次只编码 3 张，ViT 161 → 46 ms</li></ul></div>
+  </div>
+  <p class="muted">nsys 剖析，每格第 10–14 次调用的平均值（ms）。</p>
+</section>
+
+<!-- imagewam -->
+<section class="slide" id="s-iwam">
+  <p class="kicker">换一个执行器：ImageWAM</p>
+  <h2>换成 ImageWAM：同样零超时，指令滞后 p99 2.70 s</h2>
+  <div class="pm">
+    <div class="side">
+      <div class="blk"><p class="lbl">设置</p><ul class="pt"><li>ImageWAM（FLUX.2-4B 世界动作模型，NVFP4，10 步去噪），每 10 步重新推理（周期 500 ms）</li><li>指令变化时用 Qwen3-4B 重新编码文本</li><li>规划器与 case 不变</li></ul></div>
+      <div class="blk"><p class="lbl">路径</p>
+        <div class="tbl"><table style="font-size:13.5px">
+          <tr><th></th><th>配置</th><th class="num">执行器 tick p99</th><th class="num">指令滞后 p99</th></tr>
+          <tr><td>T</td><td>时间片（起点）</td><td class="num">401 ms</td><td class="num bad">11.6 s</td></tr>
+          <tr><td>1</td><td>MPS 默认（起点）</td><td class="num bad">1169 ms</td><td class="num bad">14.6 s</td></tr>
+          <tr><td>2</td><td>+ 规划器低优先级</td><td class="num">222 ms</td><td class="num bad">14.4 s</td></tr>
+          <tr><td>3</td><td>+ 回答前缀</td><td class="num">222 ms</td><td class="num bad">3.38 s</td></tr>
+          <tr class="hl"><td><b>★</b></td><td><b>最终（前缀复用默认开启）</b></td><td class="num"><b>222 ms</b></td><td class="num"><b>2.70 s</b></td></tr>
+        </table></div></div>
+      <div class="blk res"><p class="lbl">结果</p><ul class="pt"><li>各步作用与 π0.5 相同：低优先级消除超时，回答前缀 14.4 → 3.38 s</li><li>tick p99 222 ms 来自换指令时的文本重编码，指令不变时约 100 ms</li></ul></div>
+    </div>
+    <div class="card" style="padding:10px 12px">
+      <svg viewBox="0 0 630 395" width="100%" role="img" aria-label="ImageWAM 执行器下的运行点图">
+        <rect x="429.6" y="36" width="182.4" height="304" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="74" y="36" width="355.6" height="219.0" fill="var(--bad-soft)" opacity=".6"/>
+        <rect x="74" y="255.0" width="355.6" height="85.0" fill="var(--accent-soft)"/>
+        <line x1="74.0" y1="36" x2="74.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="74.0" y1="340" x2="74.0" y2="346" stroke="var(--fg-3)"/><text x="74.0" y="359" text-anchor="middle" style="font-size:12.5px">32</text>
+        <line x1="163.7" y1="36" x2="163.7" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="163.7" y1="340" x2="163.7" y2="346" stroke="var(--fg-3)"/><text x="163.7" y="359" text-anchor="middle" style="font-size:12.5px">64</text>
+        <line x1="253.3" y1="36" x2="253.3" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="253.3" y1="340" x2="253.3" y2="346" stroke="var(--fg-3)"/><text x="253.3" y="359" text-anchor="middle" style="font-size:12.5px">128</text>
+        <line x1="343.0" y1="36" x2="343.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="343.0" y1="340" x2="343.0" y2="346" stroke="var(--fg-3)"/><text x="343.0" y="359" text-anchor="middle" style="font-size:12.5px">256</text>
+        <line x1="432.7" y1="36" x2="432.7" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="432.7" y1="340" x2="432.7" y2="346" stroke="var(--fg-3)"/><text x="432.7" y="359" text-anchor="middle" style="font-size:12.5px">512</text>
+        <line x1="522.3" y1="36" x2="522.3" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="522.3" y1="340" x2="522.3" y2="346" stroke="var(--fg-3)"/><text x="522.3" y="359" text-anchor="middle" style="font-size:12.5px">1024</text>
+        <line x1="612.0" y1="36" x2="612.0" y2="340" stroke="var(--line-2)" stroke-width=".8"/><line x1="612.0" y1="340" x2="612.0" y2="346" stroke="var(--fg-3)"/><text x="612.0" y="359" text-anchor="middle" style="font-size:12.5px">2048</text>
+        <line x1="74" y1="340.0" x2="612" y2="340.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="340.0" x2="74" y2="340.0" stroke="var(--fg-3)"/><text x="64" y="344.0" text-anchor="end" style="font-size:12.5px">1</text>
+        <line x1="74" y1="289.3" x2="612" y2="289.3" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="289.3" x2="74" y2="289.3" stroke="var(--fg-3)"/><text x="64" y="293.3" text-anchor="end" style="font-size:12.5px">2</text>
+        <line x1="74" y1="238.7" x2="612" y2="238.7" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="238.7" x2="74" y2="238.7" stroke="var(--fg-3)"/><text x="64" y="242.7" text-anchor="end" style="font-size:12.5px">4</text>
+        <line x1="74" y1="188.0" x2="612" y2="188.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="188.0" x2="74" y2="188.0" stroke="var(--fg-3)"/><text x="64" y="192.0" text-anchor="end" style="font-size:12.5px">8</text>
+        <line x1="74" y1="137.3" x2="612" y2="137.3" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="137.3" x2="74" y2="137.3" stroke="var(--fg-3)"/><text x="64" y="141.3" text-anchor="end" style="font-size:12.5px">16</text>
+        <line x1="74" y1="86.7" x2="612" y2="86.7" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="86.7" x2="74" y2="86.7" stroke="var(--fg-3)"/><text x="64" y="90.7" text-anchor="end" style="font-size:12.5px">32</text>
+        <line x1="74" y1="36.0" x2="612" y2="36.0" stroke="var(--line-2)" stroke-width=".8"/><line x1="68" y1="36.0" x2="74" y2="36.0" stroke="var(--fg-3)"/><text x="64" y="40.0" text-anchor="end" style="font-size:12.5px">64</text>
+        <line class="axis" x1="74" y1="36" x2="74" y2="340"/><line class="axis" x1="74" y1="340" x2="612" y2="340"/>
+        <line x1="429.6" y1="36" x2="429.6" y2="340" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <line x1="74" y1="255.0" x2="612" y2="255.0" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="435.6" y="50" style="fill:var(--bad)">执行器超时</text><text x="435.6" y="66" style="fill:var(--bad)">（tick p99 &gt; 500 ms）</text>
+        <text x="80" y="50" style="fill:var(--bad)">指令过时</text>
+        <text x="608" y="249.0" text-anchor="end" style="fill:var(--bad)">最短子任务 3.2 s</text>
+        <text x="80" y="332" style="fill:var(--accent-ink);font-weight:600">都满足</text>
+        <g opacity=".6"><line x1="285.4" y1="36" x2="285.4" y2="340" stroke="var(--fg-3)" stroke-width="1.5" stroke-dasharray="2 4"/><line x1="74" y1="285.1" x2="612" y2="285.1" stroke="var(--fg-3)" stroke-width="1.5" stroke-dasharray="2 4"/><text x="280.4" y="86" transform="rotate(-90 280.4 86)" text-anchor="middle" style="fill:var(--fg-2)">执行器单独 164 ms</text><text x="608" y="300.1" text-anchor="end" style="fill:var(--fg-2)">规划器单独运行 2.12 s</text></g>
+        <rect x="279.4" y="279.1" width="12" height="12" fill="var(--surface)" stroke="var(--fg-2)" stroke-width="1.5"><title>两边各自单独运行：164 ms，2.12 s</title></rect>
+        <text x="343.0" y="380" text-anchor="middle">执行器 tick p99（ms，log₂ 刻度：每格翻倍）</text>
+        <text x="16" y="188.0" text-anchor="middle" transform="rotate(-90 16 188.0)">指令滞后 p99（s，log₂ 刻度）</text>
+        <path d="M401.1 160.8 L539.5 144.0 L324.6 145.0 L324.6 251.0 L324.6 267.4" fill="none" stroke="var(--line-2)" stroke-width="1.5"/>
+        <g><circle cx="401.1" cy="160.8" r="8" fill="var(--fg-3)" stroke="var(--surface)" stroke-width="2"/><text x="401.1" y="164.8" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600">T</text><title>时间片（起点）：401 ms，11.6 s</title></g>
+        <text x="401.1" y="184.8" text-anchor="middle" style="fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">时间片（起点）</text>
+        <g><circle cx="539.5" cy="144.0" r="8" fill="var(--s2)" stroke="var(--surface)" stroke-width="2"/><text x="539.5" y="148.0" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600">1</text><title>MPS 默认（起点）：1169 ms，14.6 s</title></g>
+        <text x="539.5" y="130.0" text-anchor="middle" style="fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">MPS 默认（起点）</text>
+        <g><circle cx="324.6" cy="145.0" r="8" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/><text x="324.6" y="149.0" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:600">2</text><title>+ 规划器低优先级：222 ms，14.4 s</title></g>
+        <text x="312.6" y="149.0" text-anchor="end" style="fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:4px">+ 规划器低优先级</text>
+        <circle cx="324.6" cy="251.0" r="4" fill="var(--s1)" stroke="var(--surface)" stroke-width="1.5"><title>+ 回答前缀：222 ms，3.38 s</title></circle>
+        <circle cx="324.6" cy="267.4" r="13" fill="none" stroke="var(--s3)" stroke-width="2"/>
+        <circle cx="324.6" cy="267.4" r="7" fill="var(--s3)" stroke="var(--surface)" stroke-width="2"><title>最终配置：222 ms，2.70 s</title></circle>
+        <line x1="315.6" y1="277.4" x2="296.6" y2="297.4" stroke="var(--s3)" stroke-width="1.5"/>
+        <text x="294.6" y="311.4" text-anchor="end" style="fill:var(--s3);font-weight:700;font-size:13px;paint-order:stroke;stroke:var(--surface);stroke-width:4px">最终配置 222 ms · 2.70 s</text>
+      </svg>
+      <p class="muted" style="margin:4px 0 0">Memory_Exploration/case1。竖线为 ImageWAM 周期 500 ms；执行器单独运行 tick p99 164 ms（含换指令的 tick）。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide" id="s-chain">
+  <p class="kicker">逻辑链：两个约束各一个方法</p>
+  <h2>两个方法：规划器低优先级，回答前缀</h2>
+  <div class="tbl"><table>
+    <tr><th>#</th><th class="wrap">问题</th><th class="wrap">指标</th><th class="wrap">方法</th><th class="wrap">结果</th><th class="num">之后的指令滞后 p99</th></tr>
+    <tr><td class="num">1</td><td class="wrap">MPS 默认下执行器在规划器 prefill 时超时</td><td class="wrap">tick p99、超时数</td><td class="wrap">MPS 下规划器低优先级</td><td class="wrap">617 ms、337 个超时 → 115 ms、0 个</td><td class="num">9.13 s</td></tr>
+    <tr><td class="num">2</td><td class="wrap">部分调用先写长推理，L 出现长尾</td><td class="wrap">L p99；输出 token max</td><td class="wrap">回答前缀</td><td class="wrap">L p99 5.2 → 1.5 s；输出 max 256 → 19</td><td class="num"><b>2.76–2.84 s</b></td></tr>
+  </table></div>
+  <div class="cols" style="margin-top:16px">
+    <div class="card"><h3>默认推理设置：规划器前端 graph 修复</h3><ul class="pt"><li>decode graph 按绝对位置作键，每次调用新录 26–150 张 graph</li><li>改为按 256 行长度区间作键：单独运行 L max 30.6 → 9.4 s</li></ul></div>
+    <div class="card"><h3>默认推理设置：前缀 KV 复用</h3><ul class="pt"><li>记忆不变时复用提示词前缀的 KV，只 prefill 最近帧（标准 prefix caching）</li><li>8 张：prefill 955 → 663 ms，滞后 p99 3.26 → 2.87 s</li><li>32 张以上输入以最近帧为主，不再省时间</li></ul></div>
+  </div>
+  <p class="muted">Memory_Exploration/case1，8 张最近帧。子任务流式下发只再降 0.2 s，小于会话间波动，未采用。</p>
+</section>
+
+<!-- 5 -->
+<section class="slide" id="s-p2">
+  <p class="kicker">问题 1 · GPU 共享方式</p>
+  <h2>MPS 低优先级：执行器零超时，规划器 L 不变</h2>
+  <div class="pm">
+    <div class="side">
+      <div class="blk"><p class="lbl">问题</p><ul class="pt"><li>时间片：执行器 tick 120 ms（单独 47 ms），规划器 L 长 23–26 %</li><li>MPS 默认：规划器 prefill 时执行器 tick 约 490 ms，24 % 超过 200 ms</li></ul></div>
+      <div class="blk"><p class="lbl">指标</p><ul class="pt"><li>执行器 tick p99、超过 200 ms 的 tick 数</li><li>规划器 L p50</li></ul></div>
+      <div class="blk"><p class="lbl">方法</p><ul class="pt"><li>限制规划器 SM 比例（75 / 50 / 25 %）</li><li>规划器低优先级（<code>CUDA_MPS_CLIENT_PRIORITY=1</code>）</li></ul></div>
+    </div>
+    <div>
+      <div class="card" style="padding:10px 12px">
+      <svg viewBox="0 0 460 300" width="100%" role="img" aria-label="执行器 tick p99 与规划器 L p50 的散点图">
+        <line class="grid" x1="60" y1="260" x2="440" y2="260"/>
+        <line class="grid" x1="60" y1="191.4" x2="440" y2="191.4"/>
+        <line class="grid" x1="60" y1="122.9" x2="440" y2="122.9"/>
+        <line class="grid" x1="60" y1="54.3" x2="440" y2="54.3"/>
+        <line x1="60" y1="174.3" x2="440" y2="174.3" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <text x="436" y="168" text-anchor="end" style="fill:var(--bad)">执行器周期 250 ms</text>
+        <line class="axis" x1="60" y1="20" x2="60" y2="260"/>
+        <text x="52" y="264" text-anchor="end">0</text><text x="52" y="195" text-anchor="end">200</text>
+        <text x="52" y="127" text-anchor="end">400</text><text x="52" y="58" text-anchor="end">600</text>
+        <text x="94.5" y="280" text-anchor="middle">1.8</text><text x="163.6" y="280" text-anchor="middle">2.0</text>
+        <text x="232.7" y="280" text-anchor="middle">2.2</text><text x="301.8" y="280" text-anchor="middle">2.4</text>
+        <text x="370.9" y="280" text-anchor="middle">2.6</text><text x="440" y="280" text-anchor="end">2.8</text>
+        <text x="250" y="298" text-anchor="middle">规划器 L p50（s）</text>
+        <text x="14" y="140" text-anchor="middle" transform="rotate(-90 14 140)">执行器 tick p99（ms）</text>
+        <g stroke="var(--surface)" stroke-width="2">
+          <circle cx="122.1" cy="34.3" r="6" fill="var(--s2)"><title>MPS 默认：p99 658 ms，L 1.88 s</title></circle>
+          <circle cx="191.3" cy="217.3" r="6" fill="var(--fg-3)"><title>process：p99 125 ms，L 2.08 s</title></circle>
+          <circle cx="139.4" cy="222.5" r="6" fill="var(--s1)"><title>SM 75 %：p99 109 ms，L 1.93 s</title></circle>
+          <circle cx="363.8" cy="229.4" r="6" fill="var(--s1)"><title>SM 50 %：p99 89 ms，L 2.58 s</title></circle>
+          <circle cx="398.4" cy="232.4" r="6" fill="var(--s1)"><title>SM 25 %：p99 81 ms，L 2.68 s</title></circle>
+          <circle cx="125.6" cy="220.8" r="7" fill="var(--s3)"><title>低优先级：p99 114 ms，L 1.89 s</title></circle>
+        </g>
+        <text x="132" y="38">MPS 默认</text><text x="200" y="210">process</text>
+        <text x="96" y="246" style="fill:var(--s3)">低优先级</text><text x="150" y="243">75 %</text>
+        <text x="350" y="216">50 %</text><text x="398" y="252" text-anchor="middle">25 %</text>
+      </svg>
+      <p class="legend"><span><i style="background:var(--s2)"></i>MPS 默认</span><span><i style="background:var(--fg-3)"></i>process</span><span><i style="background:var(--s1)"></i>限制规划器 SM</span><span><i style="background:var(--s3)"></i>规划器低优先级</span></p>
+      </div>
+      <div class="blk res" style="margin-top:12px"><p class="lbl">结果</p><ul class="pt"><li>低优先级：tick p99 114 ms、0 超时；L p50 1.88 s，与 MPS 默认相同</li><li>限 SM ≤ 50 %：执行器只快 10–20 ms，L 长约 40 %</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide" id="s-p3">
+  <p class="kicker">问题 2 · 规划器输出</p>
+  <h2>回答前缀消除 L 的长尾</h2>
+  <div class="pm">
+    <div class="side">
+      <div class="blk"><p class="lbl">问题</p><ul class="pt"><li>4.6 % 的调用先写推理（≥ 60 token，最长 256），占 25 % 的 decode 时间</li><li>L p99 是 p50 的 4 倍</li></ul></div>
+      <div class="blk"><p class="lbl">指标</p><ul class="pt"><li>L p99 / max；输出 token max</li><li>可解析率不降</li></ul></div>
+      <div class="blk"><p class="lbl">方法</p><ul class="pt"><li>助手回合以 <code>{"current_subtask": "</code> 开头，模型只能接着写子任务名</li></ul></div>
+    </div>
+    <div>
+      <div class="tbl"><table>
+        <tr><th>部署配置</th><th class="num">输出 token max</th><th class="num">L p50</th><th class="num">L p99</th><th class="num">L max</th><th class="num">可解析</th></tr>
+        <tr><td>344 s case，无前缀</td><td class="num">256</td><td class="num">1.88 s</td><td class="num bad">7.30 s</td><td class="num bad">12.4 s</td><td class="num">98 %</td></tr>
+        <tr class="hl"><td>344 s case，有前缀</td><td class="num">18</td><td class="num">1.54 s</td><td class="num">1.75 s</td><td class="num">1.82 s</td><td class="num">99 %</td></tr>
+        <tr><td>102 s case，无前缀</td><td class="num">202</td><td class="num">1.89 s</td><td class="num bad">7.29 s</td><td class="num bad">8.50 s</td><td class="num">98 %</td></tr>
+        <tr class="hl"><td>102 s case，有前缀</td><td class="num">36</td><td class="num">1.80 s</td><td class="num">2.67 s</td><td class="num">2.67 s</td><td class="num">100 %</td></tr>
+      </table></div>
+      <div class="blk res" style="margin-top:12px"><p class="lbl">结果</p><ul class="pt"><li>L p99 / p50 从 3.9 降到 1.1–1.5</li><li>典型回复 25 → 17 token</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide" id="s-breakdown">
+  <p class="kicker">决策延迟去了哪里</p>
+  <h2>回答前缀砍 decode，前缀复用砍 prefill</h2>
+  <div class="card">
+    <h3>部署配置下决策延迟的构成（各段 p50，ms），Memory_Exploration/case1</h3>
+    <div class="tbl">
+    <svg viewBox="0 0 720 180" width="100%" style="min-width:560px" role="img" aria-label="决策延迟构成的堆叠条形图">
+<text x="160" y="33" text-anchor="end" style="fill:var(--fg)">MPS 默认</text>
+<rect x="170.0" y="18" width="22.2" height="22" rx="3" fill="var(--s4)"><title>MPS 默认：预处理 + ViT 101 ms</title></rect>
+<rect x="194.2" y="18" width="236.3" height="22" rx="3" fill="var(--s1)"><title>MPS 默认：prefill 993 ms</title></rect>
+<text x="312.4" y="33" text-anchor="middle" style="fill:#fff">993</text>
+<rect x="432.6" y="18" width="202.2" height="22" rx="3" fill="var(--s3)"><title>MPS 默认：decode 851 ms</title></rect>
+<text x="533.7" y="33" text-anchor="middle" style="fill:#fff">851</text>
+<text x="644.8" y="33" style="fill:var(--fg);font-weight:600">1.96 s</text>
+<text x="160" y="73" text-anchor="end" style="fill:var(--fg)">+ 规划器低优先级</text>
+<rect x="170.0" y="58" width="27.3" height="22" rx="3" fill="var(--s4)"><title>+ 规划器低优先级：预处理 + ViT 122 ms</title></rect>
+<rect x="199.3" y="58" width="244.2" height="22" rx="3" fill="var(--s1)"><title>+ 规划器低优先级：prefill 1026 ms</title></rect>
+<text x="321.4" y="73" text-anchor="middle" style="fill:#fff">1026</text>
+<rect x="445.5" y="58" width="179.4" height="22" rx="3" fill="var(--s3)"><title>+ 规划器低优先级：decode 756 ms</title></rect>
+<text x="535.2" y="73" text-anchor="middle" style="fill:#fff">756</text>
+<text x="635.0" y="73" style="fill:var(--fg);font-weight:600">1.88 s</text>
+<text x="160" y="113" text-anchor="end" style="fill:var(--fg)">+ 回答前缀</text>
+<rect x="170.0" y="98" width="14.1" height="22" rx="3" fill="var(--s4)"><title>+ 回答前缀：预处理 + ViT 67 ms</title></rect>
+<rect x="186.1" y="98" width="227.2" height="22" rx="3" fill="var(--s1)"><title>+ 回答前缀：prefill 955 ms</title></rect>
+<text x="299.7" y="113" text-anchor="middle" style="fill:#fff">955</text>
+<rect x="415.3" y="98" width="121.1" height="22" rx="3" fill="var(--s3)"><title>+ 回答前缀：decode 513 ms</title></rect>
+<text x="475.8" y="113" text-anchor="middle" style="fill:#fff">513</text>
+<text x="546.4" y="113" style="fill:var(--fg);font-weight:600">1.54 s</text>
+<text x="160" y="153" text-anchor="end" style="fill:var(--fg)">+ 前缀 KV 复用（默认）</text>
+<rect x="170.0" y="138" width="27.0" height="22" rx="3" fill="var(--s4)"><title>+ 前缀 KV 复用：预处理 + ViT 121 ms</title></rect>
+<rect x="199.0" y="138" width="157.1" height="22" rx="3" fill="var(--s1)"><title>+ 前缀 KV 复用：prefill 663 ms</title></rect>
+<text x="277.6" y="153" text-anchor="middle" style="fill:#fff">663</text>
+<rect x="358.2" y="138" width="119.9" height="22" rx="3" fill="var(--s3)"><title>+ 前缀 KV 复用：decode 508 ms</title></rect>
+<text x="418.1" y="153" text-anchor="middle" style="fill:#fff">508</text>
+<text x="488.1" y="153" style="fill:var(--fg);font-weight:600">1.32 s</text>
+    </svg>
+    </div>
+    <p class="legend"><span><i style="background:var(--s4)"></i>预处理 + ViT</span><span><i style="background:var(--s1)"></i>prefill</span><span><i style="background:var(--s3)"></i>decode</span></p>
+  </div>
+  <p class="muted">右侧为决策延迟 p50。</p>
+</section>
+
+<!-- 10 -->
+<section class="slide" id="s-sum">
+  <p class="kicker">总结</p>
+  <h2>两个关键方法；剩余瓶颈是最近帧（图像 token）的 prefill</h2>
+  <div class="cols">
+    <div class="card"><h3>执行器 tick p99</h3><div class="big">112–115 <small>ms</small></div><p class="unit">周期 250 ms，0 个 tick 超过 200 ms</p></div>
+    <div class="card"><h3>指令滞后</h3><div class="big">2.76–2.84 <small>s p99</small></div><p class="unit">时间片 + 回答前缀 3.06 s；不加回答前缀 9.13 s</p></div>
+  </div>
+  <div class="cols" style="margin-top:18px">
+    <div class="card"><h3>还剩什么</h3><ul class="pt"><li>边界上下文长度：共置约 1.8k token（11 张），单独约 2.1k（13 张）</li><li>prefill 每张最近帧约 72 ms，前缀复用覆盖不到</li><li>长提示下 MTP 提示尾应覆盖整段（32 张 decode 696 → 436 ms），短提示待复核</li><li>共置使 prefill 慢约 20 %，执行器 tick 慢 50 %（仍在周期内）</li></ul></div>
+    <div class="card"><h3>测量有效性</h3><ul class="pt"><li>MPS 管道路径超过 108 字节时静默退回时间片；已改短路径并在启动时检查</li><li>Thor 上回复不逐字可复现，正确性看可解析率与每 token decode 时间</li></ul></div>
+  </div>
+</section>
+
+<!-- next -->
+<section class="slide" id="s-next">
+  <p class="kicker">后续计划</p>
+  <h2>对照硬件上限剖析，利用输入的重叠结构</h2>
+  <div class="cols" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch">
+    <div class="card"><h3>1 · prefill 与 decode 离 Thor 硬件上限多远</h3><p class="lbl" style="font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--accent);margin:10px 0 2px">问题</p><ul class="pt"><li>现在只知道时间花在哪类 kernel，不知道每类是受算力还是受带宽限制、离上限多远</li><li>decode 每次 verify 前向约 87 ms；按 NVFP4 权重约 14 GB、LPDDR5X 273 GB/s 估算，读一遍权重约 50 ms（估算）</li><li>共置时 prefill 慢 10–35 %，MLP 激活与量化最多，可能是和执行器争抢共享内存带宽</li></ul><p class="lbl" style="font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--accent);margin:10px 0 2px">指标</p><ul class="pt"><li>每类 kernel 达到的 DRAM 带宽与 tensor core 吞吐，占 Thor 峰值的比例（roofline 位置）</li><li>共置与单独运行下同一 kernel 的带宽占用差</li></ul><p class="lbl" style="font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--accent);margin:10px 0 2px">方法</p><ul class="pt"><li>Nsight Compute 对 prefill 的线性注意力、FP4 GEMM、全注意力、MLP 激活与量化，以及 decode 的 verify 前向逐类测量</li><li>单独与共置各测一次，对照执行器 kernel 的同期带宽</li></ul></div>
+    <div class="card"><h3>2 · 相邻调用的输入大部分相同，prefill 却每次重算</h3><p class="lbl" style="font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--accent);margin:10px 0 2px">问题</p><ul class="pt"><li>输入按 [system + 任务] [记忆帧] [最近帧] 排列；前两段不常变，已由前缀 KV 复用覆盖</li><li>最近帧窗口每次滑动：8 张约 0.9k token 全部重算，其中真正新增的只有 3–4 帧（约 0.35–0.45k token）</li><li>窗口滑动时前面少了一帧，保留帧的 KV 与位置都会变；线性注意力层的状态也无法减去被移出的帧</li></ul><p class="lbl" style="font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--accent);margin:10px 0 2px">指标</p><ul class="pt"><li>每次调用实际 prefill 的 token 数与新增 token 数之比</li><li>prefill p50、指令滞后 p99、边界上下文长度</li></ul><p class="lbl" style="font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--accent);margin:10px 0 2px">方法</p><ul class="pt"><li>最近帧窗口改为只追加、满额时整体重置：每次只 prefill 新帧，窗口在 n 到 n + k 张之间变化</li><li>对照固定滑动窗口，同时看回复的可解析率与子任务切换次数是否变化</li></ul></div>
+  </div>
+</section>
+
+</main>
+<nav class="nav" aria-label="翻页">
+  <button id="prev" aria-label="上一页">‹</button>
+  <div class="dots" id="dots"></div>
+  <span id="count">1 / 1</span>
+  <button id="next" aria-label="下一页">›</button>
+</nav>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var count = document.getElementById('count'), prev = document.getElementById('prev'), next = document.getElementById('next');
+  var dots = document.getElementById('dots'), cur = 0;
+  slides.forEach(function (_, i) { var d = document.createElement('i'); d.title = '第 ' + (i + 1) + ' 页';
+    d.addEventListener('click', function () { show(i); }); dots.appendChild(d); });
+  function show(i) {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach(function (s, k) { s.classList.toggle('active', k === cur); s.classList.toggle('before', k < cur);
+      s.setAttribute('aria-hidden', k === cur ? 'false' : 'true'); });
+    Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
+    count.textContent = (cur + 1) + ' / ' + slides.length;
+    prev.disabled = cur === 0; next.disabled = cur === slides.length - 1;
+    try { history.replaceState(null, '', '#p' + (cur + 1)); } catch (e) {}
+  }
+  prev.addEventListener('click', function () { show(cur - 1); });
+  next.addEventListener('click', function () { show(cur + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); show(cur + 1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(cur - 1); }
+    if (e.key === 'Home') { show(0); } if (e.key === 'End') { show(slides.length - 1); }
+  });
+  var x0 = null, y0 = null;
+  document.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) show(cur + (dx < 0 ? 1 : -1));
+    x0 = null;
+  }, { passive: true });
+  var m = /^#p(\d+)$/.exec(location.hash);
+  show(m ? parseInt(m[1], 10) - 1 : 0);
+})();
+</script>
