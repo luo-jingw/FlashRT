@@ -479,11 +479,13 @@ Phase Status: completed
 
 `imagewam_libero_gate_v1` (libero_spatial, 10 tasks, frames 0 and 60, seeds 0 and 1) generated with `tests/fixtures/imagewam_gate/imagewam_libero_gate_v1.manifest.json` committed; verified by the generator's per-sample official-vs-fp16 cosine summary reproducing the end-to-end baseline (OPT-027).
 
+
 ### Phase 4 — gate runner, real fp16 gate on H100
 
 Phase Status: completed
 
 `tests/gate_imagewam_libero.py`; the real `fp16` run passes fidelity with latency ungated, `fp8_static` without a calibration file reports `skipped`, and `nvfp4` on H100 fails at construction with the existing clear NVFP4 build error (OPT-027).
+
 
 ### Phase 5 — Thor handoff
 
@@ -3612,3 +3614,616 @@ Phase Status: pending
   (`wy_lt`) in 3 of 47. The criterion names which path is the reference (Thor `native`, the 5090, or the recorded
   decisions) or an allowed number of changed decisions.
 - Observation: the Thor `none` / `aligned` cells on the default without environment variables equal H13.
+
+# Plan: image input on the FP8 path of the Qwen3.6 / Qwen3.8-27B frontend (RTX 5090)
+
+Plan Status: approved
+
+## Problem
+
+Current state:
+
+- `Qwen36VlTorchFrontendRtx` (`qwen36_vl_rtx.py`) builds its language model with
+  `quant='nvfp4'` only. `Qwen36TorchFrontendRtx.__init__` rejects
+  `extra_embedding_rows > 0` unless `quant='nvfp4'`.
+- `Qwen36TorchFrontendRtx(quant='fp8')` loads the checkpoint through HF
+  `AutoModelForCausalLM` (`Qwen3_5ForCausalLM`, `attn_implementation='flash_attention_2'`),
+  runs the prompt through the HF forward (`self._pipeline.hf(input_ids=...)`, 1-D positions),
+  ingests the HF cache state and decodes with its own forward (`generate_own`,
+  `generate_own_speculative_KN`). Every own-forward RoPE application reads `_rope_cos_table`
+  / `_rope_sin_table` by cache position, and the own-forward and MTP embedding lookups read
+  `_weights.ptrs['embed_w']`, which `extract_weights` takes from
+  `hf_model.model.embed_tokens.weight`.
+- The FP8 path loads the MTP head only from `<checkpoint>/mtp.safetensors`. The Qwen3.8
+  LoRA-merged FP8 checkpoint (`qwen38-27b-master-full-gpt55-first-recovery-fp8`) has no MTP
+  head; `tmp/checkpoints/qwen38-27b-fp8-official-mtp/mtp.safetensors` holds the base model's.
+- `Qwen3_5TextModel.forward` (transformers 5.17) accepts `position_ids` of shape (3, B, S)
+  (MRoPE t, h, w) or (4, B, S) (text row first).
+- Environment: transformers 5.17 runs FP8 block-128 linears through the `kernels` package
+  (`kernels-community/finegrained-fp8`), its GatedDeltaNet prefill uses `fla`
+  (flash-linear-attention), and `flash_attention_2` needs `flash_attn`; none is installed in the
+  `flashrt` environment, and `flash_attn` has no prebuilt wheel for torch 2.14 / CUDA 13. Loading this FP8 checkpoint as
+  `Qwen3_5ForConditionalGeneration` stopped at 30.66 GiB allocated on this GPU (previous plan,
+  Phase 5); the text-only load and the own-forward buffers have not been measured.
+
+Problem: image prompts cannot run on the FP8 path, so the FP8 language model (higher decision
+agreement with BF16 than the NVFP4 conversion) cannot be measured with images on this GPU.
+
+Goal: `Qwen36VlTorchFrontendRtx(quant='fp8').generate(messages)` with images on RTX 5090 for
+the Qwen3.8-27B LoRA-merged FP8 checkpoint, with NVFP4 behavior unchanged. Smoke test: the
+frontend constructs, answers a text-only prompt and an image prompt of the real-robot
+subgoal-call shape (top view 640x360 + wrist 424x240), reporting GPU memory after
+construction and at peak, per-stage timings, and the answers verbatim. Agreement of the
+greedy output with an HF reference is measured when the GPU memory allows both runs.
+
+## Structure
+
+- `flash_rt/frontends/torch/qwen36_rtx.py` (`Qwen36TorchFrontendRtx`): the FP8 path gains
+  reserved embedding rows (HF `embed_tokens` replaced by an enlarged table that HF prefill,
+  own-forward and MTP read), MRoPE positions for the HF prefill, a stop-token set for
+  `generate_own_speculative_KN`, the MTP head from `FLASHRT_QWEN36_MTP_CKPT_DIR` when the
+  checkpoint has none, and an explicit HF attention implementation for the prefill
+  (`flash_attention_2` default, `sdpa` where `flash_attn` is not installed). NVFP4 code is not
+  touched.
+- `flash_rt/frontends/torch/qwen36_vl_rtx.py` (`Qwen36VlTorchFrontendRtx`): a `quant`
+  argument selects the language-model path and its generation call.
+- `research/topics/wam-inference-acceleration/experiments/qwen38_vision_fp8/` (new): smoke
+  test script and results.
+- Environment: a venv layered on the `flashrt` conda environment
+  (`--system-site-packages`) with `kernels` and `fla`, recorded in `PROJECT.md`; the
+  `flashrt` environment itself is not modified, since the UR3 NVFP4 master service runs on it.
+
+## State Ownership
+
+- Embedding table (vocab + reserved rows), FP8 path: `Qwen36TorchFrontendRtx` owns
+  `_embed_table`, the same tensor as `hf_model.model.embed_tokens.weight` and
+  `_weights.ptrs['embed_w']`; reserved rows written only through `write_embedding_rows`.
+- RoPE tables: unchanged ownership (`set_rope_rows` / `reset_rope_rows`).
+- Prefill MRoPE positions and stop tokens: arguments of one `generate_own_speculative_KN`
+  call; no stored state.
+- Per-request image state: `Qwen36VlTorchFrontendRtx`, for one `generate` call.
+
+## Interface
+
+`flash_rt/frontends/torch/qwen36_rtx.py`:
+
+- `Qwen36TorchFrontendRtx.__init__(..., quant: str, extra_embedding_rows: int = 0,
+  hf_attn_implementation: str = 'flash_attention_2')`: `extra_embedding_rows > 0` accepted for
+  both formats; `hf_attn_implementation` is passed to the FP8 path's HF load
+  (`'flash_attention_2'` or `'sdpa'`), unused by NVFP4.
+- `embedding_slot_base -> int`: the vocabulary size of the loaded model for both formats.
+- `generate_own_speculative_KN(input_ids: torch.Tensor, *, max_new_tokens: int, K: int = 5,
+  use_verify_graph: bool = True, use_mtp_graph: bool = True,
+  prefill_position_ids: torch.Tensor | None = None,
+  stop_token_ids: set[int] | None = None) -> torch.Tensor`: `prefill_position_ids` (3, 1, S)
+  long, passed to the HF prefill; `stop_token_ids` ends decoding after the verify cycle that
+  commits one of them. Both `None`: current behavior.
+- FP8 MTP head: `<checkpoint>/mtp.safetensors`, else
+  `$FLASHRT_QWEN36_MTP_CKPT_DIR/mtp.safetensors`, else none (as the NVFP4 path).
+
+`flash_rt/frontends/torch/qwen36_vl_rtx.py`:
+
+- `Qwen36VlTorchFrontendRtx(checkpoint_path: str, *, device: str = 'cuda:0', max_seq: int,
+  max_image_tokens: int, max_pixels: int | None = None, quant: str = 'nvfp4',
+  hf_attn_implementation: str = 'flash_attention_2')`.
+- `generate(...) -> VlGeneration`: unchanged signature; with `quant='fp8'` the timing keys
+  `prefill` and `decode` hold 0 and the whole language-model time respectively, since the FP8
+  path does not time them apart.
+
+## Flow
+
+Construction, `quant='fp8'`: HF load -> `embed_tokens` replaced by a (vocab +
+`max_image_tokens`, 5120) BF16 table (vocabulary rows staged through host memory, so the GPU
+never holds two copies) -> `extract_weights` reads the enlarged table -> MTP head from the
+checkpoint or `FLASHRT_QWEN36_MTP_CKPT_DIR` -> own-forward buffers -> ViT -> processor.
+
+`generate(messages)`, `quant='fp8'`: steps 1-4 of the NVFP4 flow unchanged (processor, ViT,
+reserved rows and remapped ids, RoPE rows) -> `generate_own_speculative_KN(remapped_ids,
+prefill_position_ids=(3, 1, S) MRoPE positions, stop_token_ids=EOS)`: HF prefill reads the
+enlarged table and the MRoPE positions, own decode, verify and MTP read the reserved rows and
+the rewritten RoPE rows -> `reset_rope_rows()`.
+
+## Code Mapping
+
+| Item | File |
+|---|---|
+| FP8 reserved rows, `embedding_slot_base`, prefill positions, stop tokens, FP8 MTP directory | `flash_rt/frontends/torch/qwen36_rtx.py` |
+| `quant` argument and FP8 generation call | `flash_rt/frontends/torch/qwen36_vl_rtx.py` |
+| smoke test and results | `research/topics/wam-inference-acceleration/experiments/qwen38_vision_fp8/` (new) |
+| FP8 environment (venv, packages) | `PROJECT.md` |
+| verified result | `docs/qwen36_vl.md` |
+
+## Implementation Phases
+
+### Phase 1: FP8 environment
+
+Phase Status: blocked (`issues.md` ISSUE-116: the FP8 path runs out of GPU memory)
+
+- Goal: a venv on the `flashrt` environment in which `Qwen36TorchFrontendRtx(quant='fp8')`
+  loads the FP8 checkpoint and answers a text prompt.
+- Modified files: `PROJECT.md`.
+- Observation: package versions (`kernels`, `fla`, torch, cuBLAS wheel versions unchanged),
+  `sdpa` against `flash_attention_2` unavailable, text-only load: GPU memory after HF load and after buffer allocation, one greedy
+  answer, or the exact failure (out of memory at which step).
+
+### Phase 2: language-model hooks on the FP8 path
+
+Phase Status: pending
+
+- Goal: reserved rows, prefill MRoPE positions, stop tokens and the MTP directory on the FP8
+  path; text-only FP8 behavior unchanged.
+- Modified files: `flash_rt/frontends/torch/qwen36_rtx.py`.
+- Observation: text prompt with `extra_embedding_rows` 0 vs N: identical tokens, memory delta;
+  real prompt tokens copied into reserved rows and remapped: identical tokens; with stop
+  tokens: output equals the prefix up to the first EOS of the run without them, wall time
+  reported for both.
+
+### Phase 3: image frontend on FP8 and smoke test
+
+Phase Status: pending
+
+- Goal: `Qwen36VlTorchFrontendRtx(quant='fp8')` answers image prompts; NVFP4 unchanged.
+- Modified files: `flash_rt/frontends/torch/qwen36_vl_rtx.py`;
+  `research/topics/wam-inference-acceleration/experiments/qwen38_vision_fp8/smoke.py` (new).
+- Observation: on a text prompt and a real-robot-shaped image prompt (top 640x360 + wrist
+  424x240): answers verbatim, image token count, per-stage timings, GPU memory after
+  construction and at peak; the same prompts on the NVFP4 frontend in a separate process for
+  the timing and answer comparison.
+- Out of scope here: greedy agreement against HF transformers on the FP8 checkpoint, which needs
+  a separate reference run (the previous plan's reference had to offload to CPU memory).
+
+## Related, not in this plan
+
+- `qwen36_thor.py` with the FP8 image path.
+- Splitting the FP8 path's prefill and decode timings.
+
+# Plan: planner decode graphs keyed by length bucket, and fixed prefill scratch (Jetson Thor)
+
+Plan Status: completed
+
+## Problem
+
+- Current: on the long-context agent path (FP8 KV), the verify graph is keyed by `(cur_pos, K)` and the MTP chain
+  graph by `(base_pos, cache_base_pos, K)`. MemER prompts change length on most calls, so decode records about two
+  graphs per spec cycle at about 150 ms each; a 256-token reply recorded up to 150 graphs (L up to 38 s,
+  `research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/`, grid1208). Separately, the wy_lt
+  prefill scratch (`_K_wy_*`) is reallocated whenever a longer prefill chunk arrives, and prefill graphs recorded
+  before keep the freed addresses (illegal access on replay).
+- Goal: on Thor, a decode graph is recorded at most once per (256-row bucket, K); the prefill scratch never moves;
+  replies unchanged against the per-position graphs.
+
+## Structure
+
+- `flash_rt/frontends/torch/qwen36_rtx.py` (parent): owns the decode loops and graph caches. Gains explicit hooks
+  with unchanged default behaviour: `_verify_graph_key`, `_chain_graph_key`, `_bind_verify_positions`,
+  `_bind_chain_positions`, `_mtp_rope_rows`, `_mtp_kv_rows`, `_mtp_attention`, `_fp8_xqa_call`. The ensure methods
+  bind positions before the cache lookup, so every replay site gets bound positions. `_ensure_K_wy_buffers`
+  allocates for `MAX_Q_SEQ` rows once.
+- `flash_rt/frontends/torch/qwen36_thor.py`: owns the device position state (`_dev_verify_*`, `_dev_chain_*`) and
+  the bucket keys; overrides the hooks, `_fp8_write_kv` / `_fp8_xqa_attn` (device rows and length while a verify
+  graph is recorded or replayed), `_extend_mtp_cache_to` (one allocation at full size).
+- `flash_rt/hardware/thor/attn_backend_qwen36.py`: `xqa_bf16_rows` (XQA over a BF16 slab with the length read from
+  device memory); the FA2 adapter calls it.
+
+## Interface
+
+- `_bind_verify_positions(cur_pos, K)`: device rows `[cur_pos, cur_pos+K)` and length `cur_pos+K`.
+- `_bind_chain_positions(base_pos, cache_base_pos, K)`: device MTP rows, per-step lengths, RoPE rows.
+- `xqa_bf16_rows(Q, K, V, O, rows, seq_lens_ptr, max_seq_len, q_seq, num_sms, stream)`.
+
+## Flow
+
+decode cycle → `_ensure_mtp_chain_graph_nvfp4` (binds, looks up bucket key, records on miss) → replay →
+`_ensure_verify_graph_nvfp4_fp8kv` (binds, bucket key) → replay. Eager forwards keep host positions.
+
+## Code Mapping
+
+Files as in Structure; validation script
+`research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/check_graph_fix.py`.
+
+## Implementation Phases
+
+### Phase 1: hooks, bucket keys, fixed prefill scratch
+
+Phase Status: completed
+
+- Modified files: the three files above.
+- Observation (Thor, Memory_Execution/case1, `check_graph_fix.py`): replies of pass A against the unmodified
+  frontend; graphs recorded per call in pass B (positions not met in pass A); pass C (return to a short prompt)
+  completes; prefill and decode ms per call; the same with prefill graphs off.
+- Result: recorded in the experiment README (section on the planner infrastructure fix); prefill graphs stay off
+  in the harness; run-to-run reply variation is `issues.md` ISSUE-120.
+
+# Plan: planner prefill and decode roofline on Jetson Thor
+
+Plan Status: completed
+
+## Problem
+
+- Current: on Thor the 27B planner's call time L is 53 % prefill and 40 % decode (8 recent frames, co-located,
+  round 11 of `research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/`). Round 13 nsys gives
+  time per kernel class (prefill 553 ms: linear attention 164, FP4 GEMM 147, MLP activation and quantization 96, full
+  attention 68 ms; decode about 87 ms per verify forward), but not whether each class is bandwidth- or compute-bound
+  or how far it is from Thor's ceilings.
+- Problem: without the distance to the ceilings there is no basis for choosing which kernels to change, or for
+  estimating what a change can save in L and in instruction staleness.
+- Goal: measured Thor ceilings; per-kernel bytes, FLOP and time for prefill (8 and 32 recent frames) and one decode
+  verify forward; a roofline figure with the headroom in ms per class; a ranked list of output-preserving
+  optimizations with expected saving, cost and risk; then the chosen optimizations implemented and compared. Brief:
+  `research/topics/long-horizon-planner-executor/experiments/planner_roofline_thor/README.md`.
+
+## Structure
+
+| module | responsibility | state owned |
+|---|---|---|
+| `planner_roofline_thor/ceilings.py` | microbenchmarks: copy bandwidth, FP4 and BF16 tensor-core throughput at large shapes | none |
+| `planner_roofline_thor/run_ncu.sh` | run the replay planner under ncu for one call, export per-kernel counters to CSV | none |
+| `planner_roofline_thor/kernel_table.py` | join nsys times (round 13 SQLite or a new capture) with ncu counters; analytic FLOP per kernel class; output the per-kernel table | none |
+| `planner_roofline_thor/roofline_plot.py` | roofline SVG from the table and the ceilings | none |
+| `robocerebra_replay/planner_process.py` | existing `RCR_PROFILE_CALLS` window; unchanged | profiler window |
+
+All new files live under `research/topics/long-horizon-planner-executor/experiments/planner_roofline_thor/`. No
+`flash_rt/` file changes in this part; `flash_rt/frontends/torch/qwen36_thor.py` carries another contributor's
+uncommitted work and is not touched.
+
+## Interface
+
+```python
+# ceilings.py
+@dataclass(frozen=True)
+class Ceiling:
+    name: str          # "dram_copy" | "fp4_tc" | "bf16_tc"
+    value: float       # GB/s or TFLOPS
+    unit: str
+    samples: tuple[float, ...]
+
+def measure_ceilings(repeats: int) -> list[Ceiling]: ...
+
+# kernel_table.py
+@dataclass(frozen=True)
+class KernelRow:
+    scenario: str      # "prefill_n8" | "prefill_n32" | "decode_n8"
+    name: str
+    category: str      # same classes as stage_breakdown.CATEGORIES
+    time_ms: float     # nsys, per call
+    dram_bytes: float  # ncu, L2 system-memory sectors x 32
+    flop: float        # analytic
+    intensity: float   # flop / dram_bytes
+    floor_ms: float    # max(dram_bytes / bw, flop / peak)
+    headroom_ms: float # time_ms - floor_ms
+
+def build_table(nsys_sqlite: Path, ncu_csv: Path, ceilings: list[Ceiling], scenario: str) -> list[KernelRow]: ...
+```
+
+## Flow
+
+`run_ceilings.sh` (Thor, GPU lock) → `ceilings.json`; `run_replay.sh` with `RCR_PROFILE_CALLS=10:1` under ncu
+(`run_ncu.sh`, metric set limited to sysmem sectors, tensor and FMA instruction counts, duration) → `ncu_<scenario>.csv`;
+nsys times from round 13 (`grid1209prof`) or a fresh nsys capture at the same commit → `kernel_table.py` →
+`kernel_table_<scenario>.json` → `roofline_plot.py` → `roofline_<scenario>.svg`; analysis and the ranked options in the
+README.
+
+## Code Mapping
+
+| item | file |
+|---|---|
+| ceilings | `planner_roofline_thor/ceilings.py`, `run_ceilings.sh` |
+| ncu capture | `planner_roofline_thor/run_ncu.sh` (calls `robocerebra_replay/run_replay.sh`) |
+| per-kernel table | `planner_roofline_thor/kernel_table.py` |
+| roofline figure | `planner_roofline_thor/roofline_plot.py` |
+| results, options, trade-offs | `planner_roofline_thor/README.md` |
+
+## Implementation
+
+### Phase 1 — Thor ceilings
+
+Phase Status: completed
+
+- Goal: measured DRAM copy bandwidth and FP4 / BF16 tensor-core throughput, 5 repeats each, with the clock record.
+- Files: `ceilings.py`, `run_ceilings.sh`.
+- Observation: values and spread; bandwidth compared with the 252–255 GB/s on record.
+
+### Phase 2 — per-kernel profiling
+
+Phase Status: completed
+
+- Goal: per-kernel time, DRAM bytes and FLOP for prefill at 8 and 32 recent frames and one decode verify forward.
+- Files: `run_ncu.sh`, `run_nsys.sh`, `ncu_validate.py`, `kernel_table.py`, `gemm_shapes.py`.
+- Observation: the table; ncu bytes checked against analytic bytes for FP4 GEMM (weights) and the causal conv
+  (activations); kernel times summed against the stage time.
+
+### Phase 3 — roofline and analysis
+
+Phase Status: completed
+
+- Goal: roofline figure per scenario and headroom in ms per class.
+- Files: `roofline_plot.py`, README.
+- Observation: figure; per class, bound type and distance to the ceiling.
+
+### Phase 4 — options and trade-offs
+
+Phase Status: completed
+
+- Goal: candidate optimizations ranked by headroom × feasibility, each with expected saving in prefill / decode / L /
+  staleness, effort, numerical risk (output-preserving or not), effect on co-location bandwidth; choose the ones to
+  implement.
+- Files: README.
+- Observation: the ranked table. The implementation and the before/after comparison (deliverable 4) go into a second
+  plan section once the chosen kernels and their files are known.
+
+# Plan: planner kernel optimizations on Jetson Thor (roofline project, deliverable 4)
+
+Plan Status: completed
+
+Closed after phases 1–2: options A and E are implemented and measured (`planner_roofline_thor/README.md`, phase 5).
+Options C, D, B and phase 6 are not pursued; they are recorded as OPT entries in `opportunities.md`. Work moves to the
+decode fast / slow state of Thor (ISSUE-126, `experiments/thor_decode_state/`) and to the planner's DRAM traffic under
+co-location.
+
+## Problem
+
+- Current state (`research/topics/long-horizon-planner-executor/experiments/planner_roofline_thor/README.md`, phases 2–4):
+  at 8 recent frames, planner alone, prefill 581 ms against a 318 ms hardware floor and decode 560 ms against 319 ms;
+  at 32 frames prefill 2319 ms against 1285 ms.
+- Problem: the gap sits in identified kernels (options A–H of phase 4), not in the FP4 prefill GEMM.
+- Goal: implement A, C, E, D, B in that order; per option report kernel ms, prefill / decode ms, L p50 / p99, output
+  identity (token-exact decisions on the replay, per-layer max abs error where not bit-identical), and once at the end
+  co-located executor tick p50 / p99 and staleness p99.
+
+## Structure
+
+| module | responsibility | state owner |
+|---|---|---|
+| `csrc/gemm/fp4/cutlass_nvfp4_w4a16_gemm_sm100.cu` | Thor NVFP4 GEMM instances and the shape dispatch behind `fp4_w4a16_gemm_sm120_bf16out` | tile / split choice per (M, N, K) class |
+| `csrc/kernels/causal_conv1d_qwen36.cu` | GDN causal conv kernels | none (stateless kernel) |
+| `flash_rt/hardware/thor/attn_backend_qwen36.py` | Qwen3.6 Thor attention dispatch (prefill path for option C) | prefill attention kernel choice |
+| `flash_rt/frontends/torch/qwen36_thor.py` | weight layout at load (D: gate / up interleave) and MTP draft lm_head (B) | weight buffers, draft vocab subset |
+| `planner_roofline_thor/` (research) | sweeps, before / after measurements, README | results |
+
+## Interface
+
+- A: `fp4_w4a16_gemm_sm120_bf16out(A, B, D, M, N, K, SFA, SFB, alpha, stream)` unchanged (frozen ABI); new CUTLASS
+  instances selected inside by (M ≤ 8, N, K). Sweep script `planner_roofline_thor/gemm_sweep.py` calls a sweep-only
+  binding per instance.
+- E: `causal_conv1d_update_chunk_parallel_kernel` replaced behind the same host function and binding.
+- C: prefill branch of the Qwen3.6 Thor attention backend calls FA4 `sm100_hd256_2cta_fmha_forward` instead of XQA.
+- D: new binding for a SwiGLU-epilogue FP4 GEMM (mirror of `cutlass_fp4_gemm_geglu_il_sm100`), gate / up weights
+  interleaved at load.
+- B: MTP draft lm_head reads a row subset (frequency-ranked top 32k); verify unchanged.
+
+## Flow
+
+Each option: build on Thor → kernel micro-benchmark against the current kernel (ms, bytes, output diff) → replay at
+8 and 32 frames, planner alone (nsys stage times, decisions) → README row. After all: co-located replay.
+
+## Code Mapping
+
+| option | files |
+|---|---|
+| A | `csrc/gemm/fp4/cutlass_nvfp4_w4a16_gemm_sm100.cu`, `.cuh`, `csrc/bindings.cpp` (sweep binding), `planner_roofline_thor/gemm_sweep.py` |
+| E | `csrc/kernels/causal_conv1d_qwen36.cu` |
+| C | `flash_rt/hardware/thor/attn_backend_qwen36.py`, `flash_rt/hardware/thor/fa4_backend.py` |
+| D | new `csrc/gemm/fp4/cutlass_fp4_gemm_swiglu_il_sm100.cu/.cuh`, `csrc/bindings.cpp`, `CMakeLists.txt`, `flash_rt/frontends/torch/qwen36_thor.py` |
+| B | `flash_rt/frontends/torch/qwen36_thor.py` |
+| results | `planner_roofline_thor/README.md` |
+
+Blocker: `attn_backend_qwen36.py` and `qwen36_thor.py` carry another contributor's uncommitted changes (C, D, B).
+
+## Implementation
+
+### Phase 1 — A: decode small-M FP4 GEMM
+
+Phase Status: completed
+
+- Goal: per decode shape, the instance with the highest GB/s; prefill shapes probed for H on the same sweep.
+- Observation: sweep table (ms, GB/s per instance and shape); decode ms and decisions on the replay.
+
+### Phase 2 — E: causal conv chunk kernel
+
+Phase Status: completed
+
+- Goal: the chunk-parallel conv at ≥ 200 GB/s, bit-identical output.
+- Observation: kernel ms and bytes at 1016 and 2048 rows; bitwise compare; prefill ms.
+
+### Phase 3 — C: prefill FMHA
+
+Phase Status: pending (not pursued; see the note at the top of this plan)
+
+- Goal: FA4 head_dim 256 on sm_110 replacing XQA in prefill.
+- Observation: one-layer ms and max abs error vs XQA; prefill ms at 8 / 32 frames; decisions.
+
+### Phase 4 — D: SwiGLU epilogue
+
+Phase Status: pending (not pursued; see the note at the top of this plan)
+
+- Goal: gate_up GEMM writes FP4 SwiGLU output; `silu_mul_merged_to_nvfp4` removed.
+- Observation: GEMM ms, bytes; per-layer error; prefill ms; decisions.
+
+### Phase 5 — B: MTP draft vocabulary subset
+
+Phase Status: pending (not pursued; see the note at the top of this plan)
+
+- Goal: draft lm_head on a 32k subset.
+- Observation: committed tokens per verify forward, decode ms, output identity.
+
+### Phase 6 — before / after and co-location
+
+Phase Status: pending (not pursued; see the note at the top of this plan)
+
+- Goal: one table of all options at 8 and 32 frames, planner alone and co-located (executor tick, staleness p99).
+- Observation: README deliverable 4 section.
+
+# Plan: phase- and release-aware co-location of the planner beside the executor on Thor, and the longest supported planner context
+
+Plan Status: approved
+
+## Problem
+
+- Current state (`research/topics/long-horizon-planner-executor/experiments/bw_interference/`, `green_ctx/`,
+  `coloc_profile/`, π0.5 executor, Memory_Exploration_case1, 8 recent frames):
+  - executor tick alone 47 ms (51.8 under nsys); beside the planner under MPS with planner priority, ticks
+    overlapping decode are 102 / 115 ms (p50 / p99), overlapping prefill 71 / 75 ms;
+  - nsys decomposition: time-slicing halves the executor's GPU time (kernels 2.2× longer); MPS queues the executor
+    behind the planner's blocks (389 ms wait per tick in prefill, 72 ms in decode); priority removes the queueing
+    only where planner blocks are short (prefill), not in decode;
+  - decode on an 8-SM green partition: decode-overlap ticks 68 / 73 ms, planner L p50 1.23 → 1.29 s, replies
+    unchanged on fixed snapshots; the remainder is a 1.2–1.3× slowdown of executor kernels (shared DRAM and the 8
+    shared SMs) and, in prefill, an 11 ms wait behind `chunk_h_kernel`.
+  - The planner's context was measured up to 6.3k input tokens (45 recent frames): planner CUDA reserved ~25 GB
+    at every length, L grows ~1 s per 1k tokens, executor p99 unchanged. The backend allocates `max_seq=16384`; the
+    resource that ends the usable context (memory, L, or interference) is not known.
+- Problem:
+  1. The partition is static per phase; while the planner decodes, the executor's tick still overlaps decode steps
+     although the executor's releases are periodic and known (t0 + k · period).
+  2. The longest planner context supported under co-location, and what bounds it, is not measured.
+- Goal:
+  - decode-overlap executor ticks within 10 % of the alone tick (≤ 52 ms p99 without nsys), planner L p50 within
+    +10 % of the decode-partition arm; report the resulting overall executor p99, which is then bounded by the
+    prefill-overlap ticks (expected ~70–75 ms; prefill is one frontend call and is not gated here);
+  - the longest input length the planner runs beside the executor on Thor, the binding resource at that length
+    (planner memory, unified-memory headroom, L, executor tick), and one change that enlarges it, measured.
+  - MIG is a baseline only and needs L4T R39.2; this Thor runs R38.2 (`coloc_profile/README.md`), so it is not part
+    of this plan.
+
+## Structure
+
+| module | responsibility | state owner |
+|---|---|---|
+| `harness/sm_partition.py` (exists) | an SM partition (green-context stream) used for one planner phase | the green stream; swaps the frontend's capture stream while active |
+| `harness/executor_schedule.py` (new) | the executor's release schedule as seen from the planner process: next release, busy window | t0, period, busy window (read-only after construction) |
+| `harness/decode_gate.py` (new) | decides before each planner decode step whether to start it now or wait until the executor's busy window ends | step-duration estimate (EWMA of measured steps), gate counters |
+| `harness/qwen_backend.py` (exists) | runs prefill / decode; calls the partition and the gate at phase and step boundaries | per-call timings (existing) |
+| `experiments/robocerebra_replay/planner_process.py`, `run_replay.sh` (exist) | wire the schedule (t0 from the start barrier, the executor's period) and the gate into the replay; arms | none |
+| `experiments/context_boundary/` (new, research) | context-length sweep beside the executor; memory / L / tick per length; README | results |
+| `experiments/coloc_profile/` (exists) | nsys decomposition of the new arms | results |
+
+- The executor process is not changed: its releases are already a deterministic schedule from the shared start
+  (`StartBarrier`) and its period (`tick_steps / control_hz`).
+- The frontend (`flash_rt/frontends/torch/qwen36_*.py`) is not changed; decode steps are the yields of
+  `decode_long_ctx_nvfp4_committed_stream`, so the gate runs between steps in the backend.
+
+## Interface
+
+```python
+# harness/executor_schedule.py
+@dataclass(frozen=True)
+class ExecutorSchedule:
+    t0: float          # shared start, time.time() seconds
+    period_s: float    # executor release period
+    busy_s: float      # window after each release reserved for the executor's tick
+    def next_window(self, now: float) -> tuple[float, float]: ...   # (start, end) of the current or next window
+
+# harness/decode_gate.py
+class DecodeGate:
+    def __init__(self, schedule: ExecutorSchedule, alpha: float = 0.3) -> None: ...
+    def before_step(self) -> float: ...        # sleeps if the next step would overlap a window; returns waited s
+    def after_step(self, step_s: float) -> None: ...   # updates the step-duration estimate
+    def counters(self) -> GateCounters: ...    # steps, waits, total wait s
+
+@dataclass
+class GateCounters:
+    steps: int
+    waits: int
+    wait_s: float
+
+# harness/qwen_backend.py
+QwenVlBackend.decode_gate: DecodeGate | None   # None: decode steps start immediately (current behaviour)
+Generation gains: gate_waits: int, gate_wait_ms: float
+```
+
+- Gate rule: before step i, with estimate d and the window (ws, we) from `next_window(now)`: if now < we and
+  now + d > ws, sleep until we; else start. The first step of a call uses the previous call's estimate.
+- Env (planner_process.py): `RCR_DECODE_GATE_BUSY_MS` (unset: off), period from the executor type
+  (π0.5 0.25 s, ImageWAM 0.5 s, `executor_process.py` docstring), t0 from the planner's own `StartBarrier`.
+- New arms in run_replay.sh: `coloc_mps_prio_green8_gateNN` (busy window NN ms).
+
+## Flow
+
+1. Both processes load, warm up, write `<role>.ready`; `run_replay.sh` writes `start`; both read t0.
+2. Planner process builds `ExecutorSchedule(t0, period, busy)` and `DecodeGate`, attaches it and the decode
+   `SmPartition` to the backend.
+3. Per planner call: ViT and prefill on all SMs (priority below the executor); decode under the 8-SM partition;
+   before each decode step `gate.before_step()` may sleep until the executor's window ends; after each step
+   `gate.after_step(dt)`.
+4. The executor runs unchanged; its ticks fall in windows the planner's decode avoids.
+5. Records: executor ticks (existing), planner calls with gate counters; nsys decomposition with
+   `RCR_PROFILE_WINDOW`.
+
+Context boundary flow: for increasing RECENT frames (and `max_seq` where the prompt exceeds 16384), run planner
+alone and the decode-partition arm beside π0.5; record input tokens, planner CUDA allocated / reserved, graph cache
+entries, tegrastats RAM, L p50 / p99, executor tick p50 / p99, first failure (OOM, error) and its message.
+
+## Code Mapping
+
+| item | file |
+|---|---|
+| ExecutorSchedule | `research/topics/long-horizon-planner-executor/harness/executor_schedule.py` (new) |
+| DecodeGate, GateCounters | `research/topics/long-horizon-planner-executor/harness/decode_gate.py` (new) |
+| gate hook between decode steps, Generation fields | `research/topics/long-horizon-planner-executor/harness/qwen_backend.py` |
+| env wiring, records | `research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/planner_process.py` |
+| arms | `research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/run_replay.sh` |
+| per-phase analysis of the new arms | `research/topics/long-horizon-planner-executor/experiments/coloc_profile/analyze_profile.py` (reuse) |
+| context sweep, results | `research/topics/long-horizon-planner-executor/experiments/context_boundary/` (new: README, `run_context.sh`) |
+| backend max_seq parameter | `harness/qwen_backend.py` (`QwenVlBackend.__init__` already takes `max_seq`), `planner_process.py` env `RCR_MAX_SEQ` |
+
+## Implementation Phases
+
+### Phase 1 — context boundary under co-location
+
+Phase Status: pending (Thor reachable again over Tailscale since 2026-12-16; run after the reviewed chain's experiments 1–3)
+
+- Goal: the longest planner input beside π0.5 and the resource that ends it.
+- Files: `experiments/context_boundary/` (new), `planner_process.py` (`RCR_MAX_SEQ` → `QwenVlBackend(max_seq=)`).
+- Observation: table per length (input tokens, CUDA allocated / reserved, graph entries, RAM, L p50 / p99, executor
+  p50 / p99, failure). Lengths: RECENT 8, 45, 64, 96, 128 frames, then longer until a failure; max_seq raised past
+  16384 when needed. Done when the binding resource is named with its measurement.
+
+### Phase 2 — executor schedule and decode gate
+
+Phase Status: completed (2026-12-16; decode-overlap ticks 48–49 ms p99 met, L 1.50 / 2.00 s missed the 1.42 s target; `experiments/decode_gate/README.md`)
+
+- Goal: decode steps avoid the executor's release windows.
+- Files: `harness/executor_schedule.py`, `harness/decode_gate.py` (new); `harness/qwen_backend.py`;
+  `planner_process.py`; `run_replay.sh`.
+- Observation: unit check of `next_window` / gate rule on synthetic times (printed decisions); on Thor, arms
+  coloc_mps_prio_green8 and coloc_mps_prio_green8_gate{55,70}: executor tick p50 / p99 by planner phase, planner L
+  p50 / p99, decode ms, gate waits per call; repeated once.
+
+
+Offline findings that bear on this phase (2026-12-16, no Thor):
+- A decode step is s ≈ 85 ms, measured on the n8 trace. The gate's cost is quantised at s = (T − W) / k. The prediction is that gate55 meets both targets and gate70 hits the cliff (`experiments/decode_gate/README.md`).
+- libsmctrl TPC masks do not work on Blackwell with CUDA 13.2 (`experiments/libsmctrl_probe/`). The gate therefore stays "stop", not "shrink".
+
+### Phase 3 — decomposition of the gated arm
+
+Phase Status: pending
+
+- Goal: confirm where the remaining tick comes from with the gate on.
+- Files: none new (`RCR_PROFILE_WINDOW`, `coloc_profile/analyze_profile.py`).
+- Observation: lead / busy / gap / ratio per phase for the gated arm next to the existing decomposition.
+
+Offline finding (2026-12-16): no planner kernel keeps a thread block resident for 2 ms or more. The longest is `chunk_h_kernel`, with a lower bound of 0.5 ms at n8 and 1.0 ms at n32. The ~11 ms prefill gap per tick is therefore the sum of many short waits. Kernel splitting is not added to this phase (`experiments/planner_kernel_lengths/`).
+
+### Phase 4 — enlarge the context
+
+Phase Status: pending
+
+- Goal: one change that raises the longest supported input found in phase 1, chosen from its binding resource.
+- Files: decided at the end of phase 1; if the change needs the frontend (`flash_rt/frontends/torch/`), stop and
+  return to plan.
+- Observation: phase 1's table at the new boundary, before / after.
+
+Offline prediction (2026-12-16; `experiments/context_boundary/README.md`):
+- The binding resource is expected to be L, through the re-prefill of the sliding RECENT window, not memory.
+- Phase 4's change would then be an amortised prefill of that window (OPT-043). That changes what the planner sees, so it needs approval before this phase starts.
+
+### Phase 5 — ImageWAM
+
+Phase Status: pending
+
+- Goal: the gate with the second executor (period 0.5 s).
+- Files: none new.
+- Observation: phase 2's arms with `env_imagewam.sh`; tick by phase, L.
+
+Out of this plan: MIG (needs R39.2); gating inside prefill (needs frontend chunk boundaries); planner decision
+urgency as a gate input (decided after phase 2 from the staleness numbers `analyze_replay.py` already reports).

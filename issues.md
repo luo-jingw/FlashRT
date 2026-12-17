@@ -1818,6 +1818,52 @@ On the Thor, "same reply as the reference" from a single reference run cannot se
 from run-to-run variation. Thor comparisons of reply text need a run-to-run baseline cell (here `generate` against
 `generate`); decision equality is the comparison that this round supports.
 
+# ISSUE-116
+
+Status: open, blocking (plan "image input on the FP8 path", Phase 1)
+
+Area: `Qwen36TorchFrontendRtx(quant='fp8')` with the Qwen3.8-27B LoRA-merged FP8 checkpoint
+(`qwen38-27b-master-full-gpt55-first-recovery-fp8`) on the RTX 5090 (31.35 GiB visible to PyTorch), transformers
+5.17, HF prefill attention `sdpa`.
+
+## Observation
+
+The FP8 path does not run on this GPU: the text-only model loads, and a 1000-token prompt runs out of memory in the
+HF prefill (the `kernels` FP8 Triton GEMM autotune) with about 1 GiB free.
+
+## Evidence
+
+PyTorch allocated memory per construction step: HF load of the text model 27.44 GiB (FP8 linears 22.66, embedding
+2.37, `lm_head` 2.37, from the checkpoint's tensor sizes); MTP head +0.45 GiB (27.89); `extract_weights` +0.01;
+own-forward buffers at `max_seq` 8448: out of memory at 30.23 GiB inside `RtxFlashAttnBackendQwen36` (`o_accum`);
+at `max_seq` 4096: 29.71 GiB allocated (30.07 reserved) after construction. At `max_seq` 1024: 28.86 GiB allocated (29.47
+reserved), and a 300-token prefill also runs out of memory in the FP8 GEMM autotune. The same Triton FP8 kernel on one
+layer (5120 -> 17408, 300 tokens) on an otherwise empty GPU completes with a 0.5 GiB peak, so the failure is memory,
+not the kernel on SM120. `FLASHRT_QWEN36_MAX_Q_SEQ` defaults to
+2048, which sizes `o_accum` at about 3 GiB; the FP8 path's prefill runs in HF, so the own forward needs only K+1 rows
+(16 used).
+
+Load issues met on the way, all in the checkpoint's `config.json` as read by transformers 5.17:
+
+- `quantization_config.modules_to_not_convert` lists `...mlp.gate` names (an MoE module name); transformers 5.17
+  matches them as prefixes, so every `mlp.gate_proj` loads as an unquantized `Linear` without `weight_scale_inv`,
+  and `extract_weights` fails. Removing the names absent from the checkpoint (882 -> 562) loads it.
+- `text_config.dtype` (and `vision_config.dtype`) is `float32`; with `torch_dtype='auto'` the `lm_head` loads in
+  FP32 (4.74 GiB).
+- transformers 5.17 needs `kernels>=0.16,<0.17`; `kernels` 0.18 upgrades `huggingface-hub` to 2.x and
+  transformers fails to import.
+
+## Hypotheses
+
+- Embedding table in host memory (-2.37 GiB), HF prefill without all hidden states and all-position logits, own
+  buffers sized to the deployed prompt length and `MAX_Q_SEQ` = K+1 bring the FP8 path under the GPU with room
+  for the ViT and the prefill workspace.
+
+## Next Experiment
+
+- Measure the FP8 path's allocated memory and prefill / decode on short prompts with `MAX_Q_SEQ` 16 and `max_seq`
+  2048; then decide whether the plan takes on the memory changes above.
+
 # ISSUE-117
 
 ## Observation
@@ -1849,3 +1895,398 @@ tokens and 97-101 ms per token at 64k and 128k (`research/topics/long-horizon-pl
 
 - Run 64k with an nsys trace of one decode step and compare kernel names and times with the 32k cell.
 - Run a 32k prompt with `max_seq` sized for 64k to separate prompt length from buffer size.
+
+# ISSUE-118
+
+Status: open, non-blocking
+
+Area: planner and executor co-located on Jetson Thor; any other process on the SoC that streams memory
+
+## Observation
+
+On Jetson Thor, CPU memory traffic from a process that uses no GPU at all slows both co-located GPU models: the CPU and
+the GPU share one memory controller, so the bandwidth a CPU process takes is removed from the GPU, and the GPU loses
+more than the CPU gains.
+
+## Evidence
+
+Chenwei's round B28 (2026-11-16, Thor MAXN, no root, governor unchanged; `B28_results_report.html` in
+`tmp/B27-MPS-priority_B28-CPU-bandwidth_and_work-split_1116(1).zip`):
+
+- STREAM copy on the CPU alone: 40 / 76 / 129 / 200 / 223 GB/s with 1 / 2 / 4 / 8 / 14 threads; GPU copy alone 255 GB/s.
+- CPU and GPU copy together: 0.93-0.98x the GPU alone in 20 / 20 cells. One CPU thread (19-23 GB/s) costs the GPU
+  25-29 GB/s; with 8 threads the GPU gets 118-130 GB/s and the CPU 111-121 GB/s.
+- Default co-location (two processes, one MPS daemon, no SM limit, executor client priority 0, planner 1; planner
+  official Qwen3.8-27B NVFP4 + MTP, wy_lt; executor ImageWAM nvfp4), with a CPU STREAM load beside it:
+
+  | CPU load | executor p99 | monitor L_decision p50, wrist 224 / 720 |
+  |---|---:|---|
+  | none | 69.1 ms | 2.17 / 3.46 s |
+  | 8 threads | 141.7 ms | 3.42 / 5.15 s |
+  | 14 threads | 144.0 ms | 3.73 / 5.72 s |
+
+  Planner decode 535 -> 1 139-1 197 ms (about 2.2x); with 14 threads 9 / 9 wrist-720 monitors exceed 5.33 s.
+- In the same co-location without a load the 14 CPU cores are 98.7 % idle; each process works only on its Python main
+  thread. Image preprocessing takes milliseconds on either side (CPU 12.8 ms, GPU 6.7 ms), so the planner's and the
+  executor's own preprocessing is not a meaningful bandwidth consumer.
+
+## Hypotheses
+
+- The slowdown of a GPU stage under a CPU load follows the bandwidth it is left with: decode time roughly proportional
+  to 1 / (GPU bandwidth left), prefill less affected in its GEMMs and more in its memory-bound non-GEMM kernels
+  (`experiments/prefill_breakdown_short/`).
+- The GPU loses more than the CPU takes because of memory-controller arbitration between the two clients (row-buffer
+  conflicts or a fixed CPU share), not because of CPU compute.
+
+## Next Experiment
+
+- On Thor, the planner's prefill (1k, 2k) and decode alone and co-located with the executor, beside a CPU STREAM load
+  of 0 / 1 / 2 / 4 / 8 threads: fit the slowdown against the CPU bandwidth taken, separately for prefill and decode.
+- Executor p99 in the same cells, to see whether the executor follows the same curve.
+
+# ISSUE-120
+
+The Qwen3.8-27B planner on Thor is not deterministic run to run: the same MemER calls with the same code and
+configuration give different replies in more than half of the calls.
+
+## Observation
+
+- Thor, HF official Qwen3.8-27B NVFP4 image frontend, long-context agent path, FP8 KV, wy_lt prefill, greedy decode
+  with MTP; Memory_Execution/case1, a call every 2 s of replay time, 51 calls
+  (`research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/check_graph_fix.py`, 2026-12-08).
+- Three runs of one configuration (modified frontend, eager prefill, ViT cache): replies equal on 17/51, 16/51 and
+  22/51 call pairs; the differing replies name different sub-tasks or differ in formatting (a ```json fence).
+- The first call of each run (902 input tokens) gives the same reply in every run.
+- Decode ms per token is the same across runs (24.1-26.0).
+
+## Evidence
+
+- Unmodified and modified frontends show the same level of disagreement between runs (old eager prefill against old
+  graph prefill 16/51), so it is not introduced by the bucketed decode graphs.
+- The first call of every run starts from a fresh process state; later calls follow calls whose memory layout
+  differs between runs.
+
+## Hypotheses
+
+- A kernel on the path reduces in an order that changes between runs (cuBLASLt split-K in the wy_lt chunk scan,
+  multi-block XQA), and MemER's sub-task choice is close to a tie at many calls, so rounding flips the greedy token.
+- A kernel reads memory it did not write (for example the rows past K in the last 64-row chunk of the wy_lt scan),
+  so the result depends on what an earlier call left there.
+
+## Next Experiment
+
+- One prompt, run 5 times in one process and 5 times in fresh processes: first-token logits max abs difference and
+  argmax margin; repeat with `FLASHRT_QWEN36_TQ_PREFILL_GDN_BACKEND=native`.
+- Zero-fill the wy_lt scratch before each prefill: if replies become run-to-run stable, the cause is an
+  uninitialized read.
+
+# ISSUE-121
+
+The MemER harness re-encodes most RECENT frames through the ViT on every call, because the RECENT frames are anchored
+to the latest frame instead of a fixed time grid.
+
+## Observation
+
+- Thor, Qwen3.8-27B NVFP4 planner alone, Memory_Exploration/case1, RECENT frames 8–45, 0.5 s apart
+  (`research/topics/long-horizon-planner-executor/experiments/robocerebra_replay/README.md` rounds 12–13, 2026-12-09).
+- Images encoded by the ViT per call (each RECENT frame is one stacked two-camera image): median equal to the RECENT
+  count at 10, 12, 14, 20, 24 and 45 frames, 2–7 at 8, 16 and 32 frames.
+- ViT p50 does not follow the frame count: 16 frames 61 ms, 14 frames 189 ms, 45 frames 603 ms. Profiled at 32
+  frames: 386 ms per call, about 13 ms per image.
+
+## Impact
+
+- ViT time inside the planner call L is 10–13 % at 10–14 frames and the main source of L's variation; it moves the
+  context budget (round 12).
+
+## Evidence
+
+- `MemerPlanner._recent` (`harness/memer_planner.py`) picks the latest frame, then one every `recent_stride_s`
+  back from it. At 20 Hz the stride is 10 frames; two calls share RECENT frames only when their latest frames differ by
+  a multiple of 10 frames, otherwise every RECENT frame differs and the ViT cache (`QwenVlBackend._vit_cache`, keyed by
+  pixel content) misses.
+
+## Hypotheses
+
+- Aligning the older RECENT frames to an absolute 0.5 s grid (the latest frame kept as is) makes consecutive calls
+  share all but the newly entered grid frames; at 12 frames the ViT would drop from about 160 ms to about 40 ms.
+
+## Next Experiment
+
+- Grid-aligned RECENT selection; planner alone at 8, 12 and 32 frames: ViT images per call, ViT p50, L p50 + p99,
+  against round 12.
+
+## Resolution
+
+- `MemerPlanner._recent` now takes the latest frame and the older RECENT frames on the absolute `recent_stride_s` grid.
+  Round 14 (2026-12-09): ViT images per call at 12 frames 12 -> 3, ViT p50 161 -> 46 ms, L p50 + p99 3.00 -> 2.75 s
+  (planner alone); at 32 frames unchanged (about 6 grid frames are new per 3.2 s call either way).
+
+# ISSUE-122
+
+The planner's MTP acceptance falls as the prompt grows: the same 17-token reply takes 4 decode forwards at 1.7k input
+tokens and 9–11 at 4.5k.
+
+## Observation
+
+- Thor, Qwen3.8-27B NVFP4 planner alone with answer prefix, Memory_Exploration/case1 (round 13, 2026-12-09).
+- 8 RECENT frames (1.7k tokens): 4 committed chunks per call, decode 348 ms; 32 frames (4.5k tokens): 9–11 chunks,
+  783–957 ms. Output 14–18 tokens in both. Each chunk (one verify forward) costs about 87 ms at both lengths; 82 % of
+  decode GPU time is FP4 GEMM.
+- Decode p50 by frame count (round 12): 8–12 frames about 423 ms, 14 frames 536 ms, 16–20 frames about 640 ms,
+  24 frames and more about 690 ms.
+
+## Impact
+
+- At 32 frames decode is 22 % of the planner call; the extra forwards add about 440 ms per call.
+
+## Evidence
+
+- Per-forward cost is unchanged, so the growth is the number of forwards, not attention cost.
+
+## Hypotheses
+
+- The MTP prompt-tail prefill covers only the end of long prompts (the frontend's prompt-length table), so the MTP
+  head drafts from less context.
+- The MTP head's draft quality falls on long multimodal prompts regardless of the tail prefill.
+
+## Next Experiment
+
+- 32 frames, planner alone: MTP prompt-tail prefill off / table / whole prompt; committed chunks per call and decode
+  ms.
+
+## Resolution
+
+- Cause confirmed (round 14, 2026-12-09, 32 frames, planner alone): MTP prompt-tail coverage 0 / 512 (table) / 2048 /
+  6144 (whole prompt) gives 10 / 8 / 6 / 5 verify forwards per call, decode 866 / 696 / 525 / 436 ms, prefill +15 ms at
+  most. The table's 512-row bucket for 3072-6144-token prompts is the cause; whole-prompt coverage leaves one extra
+  forward against 8 frames (5 vs 4).
+- Open: a whole-prompt default (fixed `FLASHRT_QWEN36_LONG_MTP_PREFILL_TAIL` or a changed Thor table) is untested on
+  prompts below 3072 tokens and on the RTX frontend.
+
+# ISSUE-123
+
+The Thor NVFP4 GEMM reaches 35 % of the nominal dense FP4 peak, and some shapes a fifth of that.
+
+## Observation
+
+- On Jetson Thor (GPC 1575 MHz, 20 SMs) the planner's NVFP4 GEMM
+  (`csrc/gemm/fp4/cutlass_nvfp4_w4a16_gemm_sm100.cu`, tcgen05, 128 × 128 × 256 tile, cluster 1 × 1) peaks at
+  359 TFLOPS, 35 % of the 1035 TFLOPS nominal dense FP4 figure.
+- M = 4096 with K = 17408, and 8192³, drop to about 75 TFLOPS, a fifth of the other shapes.
+
+## Impact
+
+- Prefill FP4 GEMM (170 ms of 581 at 8 recent frames) runs at 90 % of this kernel's ceiling, so the ceiling itself bounds
+  prefill.
+
+## Evidence
+
+- `research/topics/long-horizon-planner-executor/experiments/planner_roofline_thor/results/ceilings.json`, README
+  phase 1. Thor FP8 GEMM records are 240–270 TFLOPS (`docs/chameleon_thor_sm110.md`), so FP4 is 1.4× FP8 where the
+  nominal ratio is 2×.
+
+## Hypotheses
+
+- The 1-SM 128-row tile and 1 × 1 cluster leave tensor-core throughput unused; 2-SM tiles are the documented
+  high-throughput configuration on tcgen05.
+- The nominal figure assumes a clock or sparsity convention that does not apply here.
+- The 75 TFLOPS shapes hit an L2 or TMA-descriptor effect specific to long K or large M × N.
+
+## Next Experiment
+
+- Tile / cluster sweep (128 × 256, 256 × 128 2-SM, cluster 2 × 1) at the prefill shapes and the slow shapes, with the
+  same counters as the roofline project.
+
+# ISSUE-124
+
+Decode FP4 GEMM at 4–5 rows reads weights at 56 % of DRAM bandwidth; lm_head at 39 %.
+
+## Observation
+
+- Decode FP4 GEMM at M = 4–5 rows reaches 140 GB/s averaged over shapes (56 % of the measured 248 GB/s DRAM read);
+  `lm_head` (248320 × 5120, 715 MB) and the MTP MLP shape reach only 93–97 GB/s, other shapes 148–185 GB/s.
+
+## Impact
+
+- Decode is 560 ms of the planner call at 8 recent frames, 88 % FP4 GEMM; headroom to the bandwidth floor is 216 ms.
+
+## Evidence
+
+- `planner_roofline_thor/results/gemm_shapes_decode_n8.json` (nsys time per grid, ncu bytes per grid); byte total
+  69.2 GB agrees with the analytic count of 4 verify forwards plus 16 `lm_head` reads plus 12 MTP layer reads.
+
+- Tile sweep (`planner_roofline_thor/gemm_sweep/`, results in `results/opt/sweep_r1..r3.json`): in two rounds
+  <128,128,256> ran at 155–190 GB/s and <128,256,128> at 81–97 GB/s while <128,64,512> ran at 233–250 GB/s; in a
+  third round, GPC clock sampled at 1575 MHz throughout, every tile ran at 217–261 GB/s (`lm_head` 3.05 ms with
+  <128,256,128>, 2.75 ms with <128,64,512>). In the replay, nsys per-launch times of the original tiles match the
+  third round in some calls (`lm_head` 2.90 ms) and the first two in others (7.50 ms). The low rate is a machine state
+  (ISSUE-126), not the tile alone; the narrow tile is less sensitive to it.
+
+## Hypotheses
+
+- In the slow state, wide-N tiles become limited by SM-side work while the narrow tile keeps the memory system busy
+  (inference from the sweeps; the state itself is not identified).
+
+## Next Experiment
+
+- Identify the slow state (ISSUE-126), then repeat the sweep in both states.
+
+# ISSUE-125
+
+Qwen3.6 prefill full attention on Thor runs a decode kernel (XQA) and re-reads the KV.
+
+## Observation
+
+- Prefill full attention of the Qwen3.6 Thor frontend runs FlashInfer XQA `kernel_mha` (a decode / speculative-verify
+  kernel): 56 ms for 16 layers at 1016 new tokens, 13 % active warps, 2.3 GB DRAM traffic where Q, K, V, O total about
+  0.2 GB.
+
+## Impact
+
+- 47 ms headroom to the bandwidth floor per call at 8 recent frames.
+
+## Evidence
+
+- `planner_roofline_thor/results/table_prefill_n8.json`; dispatch in `flash_rt/hardware/thor/attn_backend_qwen36.py`
+  (`_fa2_fwd_adapter` issues XQA).
+
+## Hypotheses
+
+- XQA tiles by query and re-reads the KV per tile, which is cheap for a few queries and costly for a thousand.
+
+## Next Experiment
+
+- CUTLASS example 77 covers head_dim 32 / 64 / 128 only; the vendored FA4 has `sm100_hd256_2cta_fmha_forward.py`.
+  Time it on sm_110 for one prefill layer against XQA at 1016 × 1500.
+
+# ISSUE-126
+
+Decode steps on Thor alternate between about 85 ms and 105–140 ms, with the same kernels and inputs; the slow state coincides with the BPMP DRAM refresh mode "refresh interval * 2", which firmware selects while the LPDDR5X reports a cold MR4 (≤ 6).
+
+## Observation
+
+- Wall-clock replays of the planner alone at 8 recent frames (`planner_roofline_thor/results/opt/raw/replay_*.jsonl`):
+  decode time per verify step is 85 ms in most calls, and 140 ms in the first 49 calls of one run, 105 ms in the second
+  half of another. The state lasts tens of calls and switches without a change of input length.
+- The profiled call of a slow stretch runs the FP4 GEMM at 7.5 ms per `lm_head` launch; of a fast stretch at 2.9 ms.
+- GPU power during the 140 ms stretch was 33–46 W, against about 31 W in the following fast stretch (tegrastats). The
+  GPC clock is governed by `nvhost_podgov` and can be read at `/sys/class/devfreq/gpu-gpc-0/cur_freq`; the memory clock
+  cannot be read without root. No other user's GPU process was visible afterwards; the kernel thread `UVM GPU1 BH` was
+  active.
+
+## Impact
+
+- Decode is 1.65× slower in the slow state; L p99 and before / after comparisons across runs are confounded by it.
+
+## Evidence
+
+- Step-time sequences per call and nsys per-launch durations: `planner_roofline_thor/README.md`, phase 5, option A.
+
+- Reproduced without the planner (`experiments/thor_decode_state/`): a GEMM loop started on a cold chip runs in
+  the slow state until the temperature sensors reach about 52–55 °C, then switches to the fast state and stays there
+  after cooling to 48 °C; after 600 s idle (43 °C) it starts slow again. None of the 504 BPMP clocks (read-only root
+  sample) changes across the switch; the GPC clock stays at 1575 MHz; UVM, compaction and page migration are idle.
+  In the slow state the same isolated launch is 1.5–2.6x slower for low-parallelism tiles, a full-parallel copy 9 %
+  slower, bytes unchanged.
+
+- Unloaded latency does not change: a single-thread pointer chase reads 537–545 ns per hop at 4 MiB to 8 GiB in
+  both states (`thor_decode_state/results/latency2/cycle.jsonl`).
+- Cold→warm cycle with a read-only BPMP debugfs sampler (`thor_decode_state/results/emc1/emc_state.log`, 0.5 s):
+  the EMC table stays `Nominal table` throughout; `over_temp_state` reads `refresh interval * 2` while
+  `dram_temp_range` reports MR4 5–6 and changes to `nominal refresh interval` when MR4 reaches 7. The GEMM switches
+  from 4518 to 2824 us and the copy from 230 to 261 GB/s 1.0 s after that change (alignment uncertainty about 1 s,
+  through the MC activity counter), at tj 51.8 °C. On cooling, MR4 6 brings back `refresh interval * 2` at about
+  1110 s.
+
+## Hypotheses
+
+- The doubled-refresh-interval mode itself, or a memory-controller setting firmware applies together with it,
+  lowers throughput under concurrency (inference: fewer refreshes should not cost bandwidth, so the mode likely
+  carries another change). The apparent hysteresis against tj is the DRAM die temperature (MR4) lagging the SoC
+  sensors (inference).
+- The 104 ms/step state seen once at 74–76 °C is not explained.
+
+## Next Experiment
+
+- None planned on the mechanism. For the co-location work, record `over_temp_state` beside every Thor measurement
+  (needs root) or warm the chip until MR4 ≥ 7 before timing, and report the state with each number.
+
+# ISSUE-127
+
+The planner's reply for the same snapshot can differ between two calls in one process.
+
+## Observation
+
+- Fixed-time calls (`planner_roofline_thor/fixed_calls.py`, 8 recent frames, prefix reuse on): with the original kernel
+  build, the warm and timed passes over the same 34 snapshots gave different sub-tasks at t = 80 s and t = 270 s; with
+  the build of options A and E, both passes agreed at every t, and each reply equals one of the two original replies.
+
+## Impact
+
+- Output identity between builds can only be checked up to this variation.
+
+## Evidence
+
+- `planner_roofline_thor/results/opt/raw/fixed_base_n8.jsonl`, `fixed_opt_n8.jsonl`.
+
+## Hypotheses
+
+- A kernel with a non-deterministic reduction order, or state carried over between calls by prefix reuse.
+
+## Next Experiment
+
+- Repeat the same snapshot several times with prefix reuse off and on; compare logits of the first decode step.
+
+
+# ISSUE-128
+
+Planner ViT time rises when the planner's prefill runs on a green-context SM partition, although ViT is not
+partitioned.
+
+## Observation
+
+- Co-location replays on Thor (`experiments/bw_interference/README.md`, "prefill partition as well"): ViT p50 is
+  45–47 ms with prefill on all SMs, 55 ms with prefill on 16 SMs, 71 ms with prefill on 8 SMs. ViT runs before the
+  prefill scope opens.
+
+## Impact
+
+- Part of the L cost attributed to the prefill partition may be ViT; the prefill side of the trade-off curve is
+  overstated by up to 24 ms per call.
+
+## Evidence
+
+- `experiments/bw_interference/results/smshare3a_analysis.json`, `smshare3b_analysis.json` (`planner_vit_ms`).
+
+## Hypotheses
+
+- ViT is timed without a device synchronisation, so it absorbs the tail of work queued on the green stream by the
+  previous call; or ViT graphs are captured while a partition stream is current.
+
+## Next Experiment
+
+- Synchronise the device before and after ViT in one cell with prefill on 8 SMs and compare ViT ms; nsys the SM ids of
+  ViT kernels.
+
+# ISSUE-129
+
+Thor CPU clocks were pinned at 2601 MHz before the 2026-12-16 reboot and float under schedutil (972 MHz floor) after it; the executor tick moved from 47.4 to 63.7 ms alone.
+
+## Observation
+
+- exec_alone (π0.5, Memory_Exploration_case1): 47.4 ms p50 on 2026-12-09 (grid1209), 63.7 ms p50 on 2026-12-16 after the reboot (`~/thor_val/rcr/out/exp0b`). The coloc_mps_prio_green8 arm moved from executor p50 / p99 69.7 / 75 ms and L 1.29 s to 73–74 / 77–92 ms and 1.34–1.35 s.
+- tegrastats during the 2026-12-09 cell shows all 14 CPU cores at 2601 MHz; during the 2026-12-16 cell they sit at 972 MHz (`scaling_governor` schedutil, min 972000, max 2601000).
+- Unchanged: the executor code (`~/workspace/pi0.5/FlashRT` last commit 2026-11-18, no newer .py / .so), GPU clock 1575 MHz, copy bandwidth 245–258 GB/s (not the ISSUE-126 slow DRAM state), power mode MAXN.
+
+## Evidence
+
+- tegrastats line 200 of each exec_alone cell (`grid1209` and `exp0b` directories on Thor).
+
+## Hypotheses
+
+- Someone (not this project; its rules forbid clock changes) had pinned the CPU clocks (e.g. `jetson_clocks`) before 2026-12-08; the reboot reset them. The π0.5 tick is partly CPU-launch-bound, so it follows the CPU clock.
+
+## Next Experiment
+
+- With the clocks pinned again (the user's decision, needs sudo), rerun exec_alone: 47 ms confirms the cause and restores comparability with every earlier round. Record the CPU clock state in every cell's state.log from now on.

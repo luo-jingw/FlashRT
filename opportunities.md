@@ -1853,3 +1853,113 @@ Measurements: `research/topics/wam-inference-acceleration/experiments/harness_re
    the reply in 47 / 47 and the decision in 3 / 47 with the route (none with `native`), as on the 5090: a chunk
    boundary at 2 641 instead of 2 048 changes the WY chunk scan's arithmetic (inference). The Thor default stays
    `thor` until the planner's decision criterion is set (plan.md, Phase 8).
+
+# OPT-041: Planner prefill and decode kernels on Thor beyond options A and E (roofline project)
+
+Status: proposed, not started.
+
+Area: `flash_rt/hardware/thor/attn_backend_qwen36.py` (prefill attention dispatch), `flash_rt/frontends/torch/qwen36_thor.py`
+(gate / up layout, MTP draft `lm_head`), `csrc/gemm/fp4/`. Measurements:
+`research/topics/long-horizon-planner-executor/experiments/planner_roofline_thor/README.md`, phases 4–5.
+
+## Observation
+
+- Options A (narrow FP4 tile for M ≤ 64) and E (register-window causal conv) are implemented; E saves 107 ms of
+  prefill per call at 32 recent frames and about 27 ms at 8, output unchanged; A saves little while decode runs in the
+  fast state (ISSUE-126).
+- Not implemented, with the predictions of phase 4: C, prefill full attention through a prefill FMHA instead of XQA
+  (38 ms at 8 frames, about 250 ms at 32); D, SwiGLU in the gate_up GEMM epilogue (40 / 160 ms); B, MTP draft
+  `lm_head` on a vocabulary subset (40–78 ms, depends on A); F, GDN chunk chain on tensor cores (50–65 / 200–250 ms);
+  G, rms_norm + quantize fusion (20 / 80 ms); H, 2-SM prefill FP4 tiles (0–55 ms).
+
+## Reason not pursued now
+
+- These are generic kernel improvements; the planner's latency variability on Thor (ISSUE-126) is larger than their
+  sum at 8 frames and is specific to the deployment.
+
+# OPT-042: Phase-aware SM partition of the planner beside the executor (Thor)
+
+Status: proposed; measured as an experiment, not productised.
+
+Area: `research/topics/long-horizon-planner-executor/harness/sm_partition.py`, `harness/qwen_backend.py`,
+`experiments/green_ctx/`, `experiments/bw_interference/README.md`.
+
+## Observation
+
+- Under MPS with planner priority, executor ticks that overlap planner decode are 102 / 115 ms (p50 / p99) against
+  47 ms alone. A decode-shape GEMM co-runner costs the executor 75 ms of tick on 2 SMs and 162 ms on 20 SMs at the
+  same ~220 GB/s: the cost is the co-runner's SM residency more than its bandwidth.
+- With the planner's decode graphs captured on an 8-SM green-context stream (prefill on all SMs), decode-overlap
+  ticks are 68 / 73 ms, executor p99 113 → 74 ms, planner decode +9 %, L p50 +0.06 s; reproduced in two cells.
+
+## Possible work
+
+- Productise: the experiment swaps the frontend's private `_graph_stream` from the harness; a frontend-level
+  interface for a per-phase capture stream, covering every decode kernel including those outside graphs.
+- Remaining tick (68–72 ms), decomposed by nsys (`experiments/coloc_profile/README.md`): a 1.2–1.3× slowdown of the
+  executor's kernels while the planner runs (shared DRAM and the 8 shared SMs) and, in prefill, an 11 ms wait behind
+  `chunk_h_kernel`. Candidates: the prefill GDN chunk kernels on a partition, pausing decode across executor ticks
+  (deadline-aware, as EdgePace does for CPU foregrounds), partitioning the executor.
+- MIG needs L4T R39.2 (JetPack 7.2, technology preview, fixed 12 + 8 SM split); this Thor runs R38.2.
+- Output identity: on 34 fixed snapshots × 2 passes (`experiments/green_ctx/results/fixed_*_n8.jsonl`) the decode
+  partition gives the same replies except where the unpartitioned run itself flips between passes (ISSUE-127);
+  decode +8.8 %, L +2.8 % on fixed snapshots. ViT time with a prefill partition: ISSUE-128.
+
+# OPT-043: Amortised prefill of the sliding RECENT window (append-only window with periodic rebuild)
+
+Status: proposed; analysis only (`research/topics/long-horizon-planner-executor/experiments/context_boundary/README.md`,
+"Offline prediction before the sweep").
+
+Area: `research/topics/long-horizon-planner-executor/harness/qwen_backend.py` (prefix capsule),
+`harness/memer_prompt.py` (prompt layout).
+
+## Observation
+
+- The planner's L grows ~linearly with the number of RECENT frames (0.65–0.70 ms per prefilled token co-located),
+  and the context budget (L p50 + L p99 ≤ 3.2 s) is crossed near 9 RECENT steps. Memory is far from binding
+  (KV ≈ 98 KB per token, ≤ 3.2 GB at 256 steps).
+- The prefix capsule hits 90–98 % of the system / memory prefix, but every RECENT frame is re-prefilled on each
+  call: dropping the oldest frame changes the KV of every later token.
+
+## Possible work
+
+- Keep RECENT frames in the cached KV and append only new frames; rebuild the window when it reaches 2N. The
+  per-call prefill becomes the new frames plus 1/N of a rebuild, so L stops growing with N, and the budget is set
+  by decode and memory instead. The planner then sees a window of N to 2N steps, so a replay quality check (subtask
+  match, unparsable replies) is required. This is a change to the approved plan's phase 4 and needs approval.
+
+# OPT-044: TPC-granular SM masks on Blackwell (libsmctrl QMD layout)
+
+Status: proposed; blocked on the QMD layout.
+
+Area: `research/topics/long-horizon-planner-executor/experiments/libsmctrl_probe/`.
+
+## Observation
+
+- On the RTX 5090 (CUDA 13.2), libsmctrl's launch callback still subscribes, but the QMD version field at byte 72
+  reads 0. The library aborts and the mask is never written. Per-stream masks are unsupported past CUDA 12.8.
+- Green contexts on Thor only allow 8 / 16 SM partitions; a 1-TPC (2-SM) mask set per decode step would let the
+  decode gate shrink the planner instead of stopping it.
+
+## Possible work
+
+- Find the TPC-mask fields of the Blackwell QMD in NVIDIA's public class headers (open-gpu-doc,
+  open-gpu-kernel-modules), patch the callback, and rerun `smctrl_probe` on the 5090 and on Thor.
+
+# OPT-045: Runtime SM-partition switching for the planner's decode graph through IF conditional nodes
+
+Status: proposed; mechanism verified on the RTX 5090 only (`research/topics/long-horizon-planner-executor/experiments/graph_node_ctx/`).
+
+Area: `research/topics/long-horizon-planner-executor/harness/sm_partition.py`, the planner's decode graph capture.
+
+## Observation
+
+- A kernel node's execution context cannot be changed after instantiation. Both `cuGraphExecKernelNodeSetParams` and `cuGraphExecUpdate` fail.
+- A SWITCH node whose branches sit in different green contexts fails to instantiate.
+- Two IF conditional nodes, each with its handle and body bound to its own green context, do work. A selector kernel reads a host-written word. One instantiated graph then runs on 8 SMs or on the rest, chosen per launch, with each SM set exactly as intended, at about 20 µs per launch including the probe kernel.
+- Work captured on each green stream with `cuStreamBeginCaptureToGraph` can be recorded directly into the branches.
+
+## Possible work
+
+- Capture the planner's decode step into one IF branch per partition, so the scheduler can choose the partition per step (gate, shrink, or full) without recapture. Verify first that the real decode graph instantiates inside a conditional body on Thor.
+- Prior work to compare against: MuxWise keeps one graph per partition and batch size, at a cost of 6.2 % memory.

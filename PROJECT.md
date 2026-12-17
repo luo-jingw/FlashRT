@@ -214,6 +214,16 @@ this fork covers Jetson AGX Thor (sm_110).
   The first build takes about 10-15 minutes at `-j24`; later builds are
   incremental. A passing build shows only that the code compiles and
   links. Correctness and speed still have to be checked on Thor.
+- Nsight Compute on Thor (checked 2026-12-10): `ncu` 2025.3 at
+  `/usr/local/cuda/bin/ncu` reads hardware counters as user `jingwu`
+  without root (chip `gb10b`, CC 11.0); run it through the GPU lock. The
+  `dram__*` metrics return `n/a` on this integrated GPU, and the Speed Of
+  Light "Memory Throughput" is relative to L2, not to LPDDR5X. DRAM traffic
+  is read from the L2 system-memory counters
+  (`lts__t_sectors_aperture_sysmem*`, `lts__d_sectors_fill_sysmem`), and
+  the DRAM ceiling is a measured copy bandwidth (252–255 GB/s,
+  `docs/groot_n16_thor_sm110.md` §6.1). ncu warns that clocks are not
+  fixed; clocks are not locked on the shared Thor.
 - Baseline on this machine, at commit 72b8c1d on `roadmap/integration`:
   `pytest tests/test_imagewam_*.py tests/test_jetson_clock_state.py` gives
   412 passed and 36 skipped.
@@ -362,7 +372,7 @@ package registries, model hubs, cloud APIs).
 
 | Service | Scope | Source | Notes |
 |---|---|---|---|
-| SSH to a Jetson AGX Thor | user `jingwu` on host `thortwo` (L4T R38.2.2, 14 CPU cores, 122 GiB RAM visible), reached from this machine | `~/.ssh/config` entry `Host thor`; key `~/.ssh/id_rsa_B200-75` (outside the repository, mode 600), the user's own key; first connected 2026-11-18 | shared with user `thor3` (the co-location rounds; the lock file `/tmp/lingbot_va_gpu_exclusive.lock` exists there); the Thor rules below (pull-only, no global state changes, GPU lock) apply to it |
+| SSH to a Jetson AGX Thor | user `jingwu` on host `thortwo` (L4T R38.2.2, 14 CPU cores, 122 GiB RAM visible), reached from this machine | `~/.ssh/config` entry `Host thor`, reached over Tailscale (tailnet of the user's own account, Thor at 100.89.44.11, port 25864; `HostKeyAlias [129.10.46.129]:25864` keeps the original host key) since 2026-12-16. The campus address is DHCP-assigned and changed on reboot (129.10.46.129 → 10.72.46.29); key `~/.ssh/id_rsa_B200-75` (outside the repository, mode 600), the user's own key; first connected 2026-11-18 | shared with user `thor3` (the co-location rounds; the lock file `/tmp/lingbot_va_gpu_exclusive.lock` exists there); the Thor rules below (pull-only, no global state changes, GPU lock) apply to it |
 | git remote `origin` | `luo-jingw/FlashRT` (personal fork, public) | global git identity for authorship; push token read per command by a credential helper from `github_token` at the repository root | not `flashrt-project/FlashRT` upstream; no upstream PR is planned for this work; `github_token` is excluded through `.git/info/exclude` (local, not committed) and must never be added to the index |
 
 Do not assume a global or default identity applies.
