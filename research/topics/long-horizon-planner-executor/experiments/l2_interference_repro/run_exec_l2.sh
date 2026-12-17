@@ -24,8 +24,11 @@ run_nsys() { nsys profile -t cuda,nvtx --cuda-graph-trace=node --capture-range=c
 run_nsys exec_alone
 CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=50 "$B/l2_cache" 1 10 768 200000 4194304 > "$OUT/corun_l2.log" 2>&1 & CP=$!
 sleep 3; run_nsys exec_corun_l2res; kill $CP 2>/dev/null; wait $CP 2>/dev/null
+# a fresh MPS daemon: a client started right after killing a running one on the same daemon hits a fatal GPU error
+echo quit | nvidia-cuda-mps-control; sleep 2
+export CUDA_MPS_PIPE_DIRECTORY=$(mktemp -d /tmp/exl2.XXXX); nvidia-cuda-mps-control -d; sleep 1
 CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=50 "$B/mem_bw" 1 10 768 2000 4294967296 > "$OUT/corun_dram.log" 2>&1 & CP=$!
-sleep 3; run_nsys exec_corun_dram; kill $CP 2>/dev/null; wait $CP 2>/dev/null
+sleep 10; run_nsys exec_corun_dram; kill $CP 2>/dev/null; wait $CP 2>/dev/null
 echo quit | nvidia-cuda-mps-control
 for r in exec_alone exec_corun_l2res exec_corun_dram; do nsys export --type sqlite -f true -o "$OUT/$r.sqlite" "$OUT/$r.nsys-rep" > /dev/null 2>&1; done
 echo DONE >> "$OUT/state.log"

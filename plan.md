@@ -4231,7 +4231,7 @@ urgency as a gate input (decided after phase 2 from the staleness numbers `analy
 
 # Plan: reproduce the closest co-location and memory-placement baselines on Thor
 
-Plan Status: approved (the user asked on 2026-12-17 to run the reproductions before rewriting the problem analysis)
+Plan Status: completed
 
 ## Problem
 
@@ -4252,7 +4252,9 @@ the co-location systems has public code; the memory-placement measurement has (S
 
 ### Phase A — SoCC'25 L2 and bandwidth interference on Thor
 
-Phase Status: active
+Phase Status: completed (2026-12-17; L2 peak 6.87x, steady 2.08x, bandwidth 1.67x; pi0.5 kernels with L2 hit < 20 %
+(39 % of the tick) are untouched by an L2-resident co-runner and 1.41x slower beside a DRAM-streaming one, the rest
+1.27–1.39x and 1.49–1.55x; `experiments/l2_interference_repro/README.md`)
 
 Build eth-easl/gpu-util-interference (af1fa50) for sm_110, run `l2_cache` (2–48 MB per kernel) and `mem_bw` (two
 MPS clients at 50 % SMs) when the GPU has no other users; observation: slowdown vs working set, bandwidth alone vs
