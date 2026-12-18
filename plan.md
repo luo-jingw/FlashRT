@@ -4278,16 +4278,23 @@ Plan Status: approved
 The reproduction round (previous plan) showed that the executor never misses its deadline in any arm; the binding
 metric is instruction staleness, with p99 ≈ 2L because the instruction is a state read on every tick and planner calls
 run back to back. L grows with context because about 70 % of each call is recompute after the window slides. The
-L2-isolation side (line 2) protects the executor and trades away planner L2, hence L. The unified problem is the bytes
-each planner call moves and when it moves them. Each line follows the same loop: survey the closest existing work,
-reproduce it on Thor, measure the problem specific to our setting.
+matched co-runner control (Phase 1c) showed that co-location cost is DRAM bandwidth overlap, not L2 capacity: at
+matched SM residency an L2-resident co-runner adds 8 ms per prefill and 2.4 ms per tick, a DRAM-streaming one 549 ms
+and 32 ms, and the real executor evicts 1.13 GB (+3.4 %) of planner prefill L2 reuse. L2 isolation therefore has at
+most about 4 % to recover. The executor is busy about 50 ms of each 250 ms period. The unified problem is the bytes
+each planner call moves and how many of them overlap the executor's busy windows. Each line follows the same loop:
+survey the closest existing work, reproduce it on Thor, measure the problem specific to our setting.
 
 ## Structure
 
-- Line 1 (reduce per-call work and staleness): `research/topics/long-horizon-planner-executor/notes/line1_survey.md`
-  (survey and choice of reproduction target), then an experiment directory under `experiments/` named after the target.
-- Line 2 (L2 isolation): `notes/line2_l2_isolation_survey.md`, then `experiments/l2_isolation_repro/`.
-- Unified model: `notes/unified_bytes_model.md`, fed by the line 1 and line 2 results.
+- Unified model: `research/topics/long-horizon-planner-executor/notes/unified_bytes_model.md`, fitted first on the
+  existing cells and used to choose the parameters of the later phases.
+- Line 2 (memory interference): DRAM-overlap gating of planner prefill at layer boundaries,
+  `experiments/dram_overlap_gate/`; L2 isolation reduced to one persisting-window control,
+  `experiments/l2_isolation_repro/`.
+- Line 1 (reduce per-call work and staleness): Spool reproduction, an experiment directory under `experiments/` named
+  after the target, with its own plan section.
+- L2-sized prefill chunks as the gating unit: `experiments/l2_chunk_gate/`, decided after the gating phase.
 - Each experiment starts with the six-field brief (`.claude/skills/brief`).
 
 ## Implementation Phases
@@ -4333,33 +4340,53 @@ sleep arm; the DRAM copy adds 549 ms and 32 ms, spread in proportion to componen
 adds 1.13 GB (+3.4 %) of DRAM fill to the 8-frame prefill, 15 % of the cold-L2 bound, mostly in GDN core, inter-layer
 norm and GDN output projection. ISSUE-132 resolved.
 
-### Phase 2 — Line 1 reproduction on Thor
+### Phase 2 — Unified bytes model
 
 Phase Status: active
 
-Reproduce Spool (per-frame-block GDN affine maps composed in a segment tree, KV reuse with position rebasing) on the
-planner, with the half-window rebuild as the existing-system reference. Needs its own plan section before work:
-it changes the planner frontend's prefill path and state ownership. Observation: L, staleness p99, freshness fraction, executor tick p99 at 8 / 12 / 32
-frames in one session beside the reproduction-round baseline.
+Fit L, staleness p99 and executor tick p99 as functions of bytes per planner call and the bytes that overlap executor
+busy windows, from the existing cells: prefill DRAM reads per component (`l2_hit_profile`, 8 / 32 frames), component
+slowdown under DRAM contention (`l2_corun_matched`), replay L and staleness at 8 / 12 / 32 frames
+(`robocerebra_replay`, `edgepace_repro`). Output `notes/unified_bytes_model.md`. Observation: predicted vs measured on
+the cells not used for fitting; the model's predicted gain for gating (Phase 3), for Spool (Phase 4) and for L2-sized
+chunks (Phase 5).
 
-### Phase 3 — Line 2 survey
-
-Phase Status: pending
-
-Persisting L2 under MPS on Thor, evict-first hints on sm_110, FGPU address mapping, MIG on Thor; observation: a
-supported / unsupported / unknown table with the source of each answer.
-
-### Phase 4 — Line 2 reproduction on Thor
+### Phase 3 — Line 2: DRAM-overlap gating of planner prefill
 
 Phase Status: pending
 
-Persisting window on the `l2_cache` microbenchmark (25 % / 50 % set-aside) and on π0.5 beside the L2-resident
-co-runner; evict-first on the copy co-runner; observation: executor slowdown per L2-hit group (single-pass hit rates)
-together with planner L, and planner prefill DRAM reads beside the executor against the 32.8 GB (8 frames) alone.
+Prefill yields at layer boundaries (about 9 ms per layer at 8 frames) while the executor is busy, or runs only the
+components least slowed by DRAM contention in those windows; the reference from existing work is CPU memory-bandwidth
+reservation (MemGuard, RTAS'13), migrated to a GPU with no per-SM or per-client bandwidth regulation, so the only lever
+is time gating. Needs a layer-boundary hook in the Thor planner prefill path; the hook gets its own plan section if it
+changes the frontend interface. Observation: L, staleness p99, freshness fraction, executor tick p99 and deadline
+misses, gated vs ungated, at 8 / 12 / 32 frames in one session.
 
-### Phase 5 — Unified bytes model
+### Phase 4 — Line 1: Spool reproduction on Thor
 
 Phase Status: pending
 
-Staleness ≈ 2 × bytes per call / effective bandwidth, executor slowdown as a function of overlapping bytes; observation:
-predicted vs measured on the Phase 2 and Phase 4 cells.
+Reproduce Spool (arXiv 2611.23228; per-frame-block GDN affine maps composed in a segment tree, KV reuse with position
+rebasing) on the planner, with the half-window rebuild as the existing-system reference. Evaluated by bytes beside the
+executor, not FLOPs: recompute bytes saved against affine-map bytes added (about 151 MB per frame block in bf16).
+Needs its own plan section before work: it changes the planner frontend's prefill path and state ownership.
+Observation: L, staleness p99, freshness fraction, executor tick p99, per-call DRAM bytes, at 8 / 12 / 32 frames in
+one session beside the reproduction-round baseline.
+
+### Phase 5 — L2-sized prefill chunks as the gating unit
+
+Phase Status: pending
+
+Token chunks sized so that the intermediates that exceed L2 (MLP gate_up output about 71 MB per layer, GDN chunk_h
+about 82 MB per layer at 8 frames; activations are 45 % of prefill DRAM reads at 8 frames and 61 % at 32) fit in the
+L2 share left by the executor, with the chunk also serving as the Phase 3 gating unit. Pursued only if Phase 3 shows
+gating changes L or tick p99; otherwise recorded in `opportunities.md`. Observation: per-call DRAM bytes, L, staleness
+p99, tick p99, against Phase 3's layer-granular gating.
+
+### Phase 6 — L2 isolation control
+
+Phase Status: pending
+
+One persisting-window check (25 % set-aside, if supported under MPS on Thor) on π0.5 beside the L2-resident
+co-runner and on planner prefill beside the executor, as the negative control for line 2. Observation: executor
+slowdown per L2-hit group and planner prefill DRAM fill, against the 2.4 ms per tick and 1.13 GB bounds of Phase 1c.
