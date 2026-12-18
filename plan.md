@@ -4307,16 +4307,22 @@ with the reason.
 
 ### Phase 1b — L2 read-hit profile per kernel (planner and executor)
 
-Phase Status: active
+Phase Status: completed
 
 Per-kernel L2 read hit / miss on Thor for planner prefill (8 frames warm and cold, 32 frames warm), planner decode,
 and one executor tick, with read-only counters (the earlier executor buckets counted stores as hits). Answers whether
 GDN reads miss L2 often enough for on-chip (shared memory) residency to matter, and gives the time-weighted hit-rate
 distribution in 10 % bins. `experiments/l2_hit_profile/`.
 
+Result (2026-12-17): warm GDN read miss is 27 % (8 frames) and 35 % (32 frames); GDN is 11–16 % of prefill DRAM
+reads and its kernels average ≤ 125 GB/s of DRAM traffic, so shared-memory residency of the GDN state is not pursued.
+Cross-kernel L2 reuse in prefill cuts DRAM reads from 40.7 to 32.8 GB at 8 frames and disappears at 32 frames. The
+executor spends 45 % of a tick in kernels with ≥ 80 % read hit. Warm numbers come from a single-pass metric set; the
+multi-pass kernel-replay warm cells are invalid (README, field 4).
+
 ### Phase 2 — Line 1 reproduction on Thor
 
-Phase Status: pending
+Phase Status: active
 
 Reproduce Spool (per-frame-block GDN affine maps composed in a segment tree, KV reuse with position rebasing) on the
 planner, with the half-window rebuild as the existing-system reference. Needs its own plan section before work:
@@ -4335,7 +4341,8 @@ supported / unsupported / unknown table with the source of each answer.
 Phase Status: pending
 
 Persisting window on the `l2_cache` microbenchmark (25 % / 50 % set-aside) and on π0.5 beside the L2-resident
-co-runner; evict-first on the copy co-runner; observation: executor slowdown per L2-hit group together with planner L.
+co-runner; evict-first on the copy co-runner; observation: executor slowdown per L2-hit group (single-pass hit rates)
+together with planner L, and planner prefill DRAM reads beside the executor against the 32.8 GB (8 frames) alone.
 
 ### Phase 5 — Unified bytes model
 

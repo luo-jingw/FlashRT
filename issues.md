@@ -2313,3 +2313,29 @@ profiler attached. The first fault is inside `set_prompt` → `_autotune_enc_ae`
 
 `CUDA_LAUNCH_BLOCKING=1` with MPS at 50 % to name the faulting kernel; then check whether that kernel reads the SM
 count from the device attribute instead of the MPS-visible count.
+
+# ISSUE-131
+
+## Observation
+
+On Thor, ncu kernel replay with `--cache-control none` gives invalid warm L2 hit rates when the metric set needs more
+than one pass: kernels whose footprint fits in L2 show lookup miss ~ 0, and the DRAM fill counter reads colder than
+the natural run. The executor L2-hit buckets in `experiments/l2_interference_repro/` were collected this way.
+
+## Evidence
+
+2026-12-17, `experiments/l2_hit_profile/data/`: 6 MB GEMM lookup miss 220 sectors under 4-pass replay vs 131 k under
+application replay and under a 1-pass set; executor tick DRAM fill 8.19 GB (4-pass) vs 6.32 GB (application replay)
+vs 6.32 GB (1-pass, per-kernel absolute difference 0.02 GB in total). Old buckets: < 20 % hit 39 %, 60–80 % 46 %,
+≥ 80 % ~0 of tick time; 1-pass: < 20 % 35 %, ≥ 80 % 45 %.
+
+## Hypotheses
+
+- ncu's memory save/restore around replayed kernels evicts L2 before the first pass, and later passes are warmed by
+  earlier ones.
+
+## Next Experiment
+
+Re-bucket the executor slowdown table (alone / L2-resident co-runner / DRAM-streaming co-runner) with the 1-pass hit
+rates (`metrics_1pass.txt`) and check whether the slowdown per group changes.
+
