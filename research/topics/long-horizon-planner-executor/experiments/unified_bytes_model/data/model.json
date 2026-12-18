@@ -1,0 +1,258 @@
+{
+ "planner": {
+  "resid": 0.2651489606295361,
+  "per_gbps": 0.012858669182911255
+ },
+ "executor": {
+  "resid": 9.831041000000006,
+  "per_gbps": 0.3357014299429033
+ },
+ "exec_alone_tick_p50": 49.517286999999996,
+ "validation": [
+  {
+   "n": 8,
+   "arm": "coloc_mps_prio",
+   "prefill_ratio_meas": 1.2218734072062423,
+   "prefill_ratio_model": 1.4004617514232827,
+   "tick_prefill_meas": 71.57197699962126,
+   "tick_prefill_model": 75.82673917530437,
+   "tick_decode_meas": 98.03499449844821,
+   "tick_decode_model": 111.17168167046736,
+   "staleness_over_L": 1.9633805719614117
+  },
+  {
+   "n": 8,
+   "arm": "coloc_mps_prio_green8",
+   "prefill_ratio_meas": 1.2279506129431526,
+   "prefill_ratio_model": 1.4006307875978008,
+   "tick_prefill_meas": 71.73135549965082,
+   "tick_prefill_model": 74.07959005309681,
+   "tick_decode_meas": 69.33199500053888,
+   "tick_decode_model": NaN,
+   "staleness_over_L": 1.9721019217879472
+  },
+  {
+   "n": 8,
+   "arm": "coloc_mps_prio_green8_gate55",
+   "prefill_ratio_meas": 1.2303501416275517,
+   "prefill_ratio_model": 1.400298346485296,
+   "tick_prefill_meas": 71.41790800233139,
+   "tick_prefill_model": 74.05085995045542,
+   "tick_decode_meas": 48.38532999929157,
+   "tick_decode_model": NaN,
+   "staleness_over_L": 1.7330373819221434
+  },
+  {
+   "n": 12,
+   "arm": "coloc_mps_prio",
+   "prefill_ratio_meas": 1.1986405057861163,
+   "prefill_ratio_model": 1.4009687501746402,
+   "tick_prefill_meas": 72.05000899921288,
+   "tick_prefill_model": 73.80000749248292,
+   "tick_decode_meas": 100.34386000006634,
+   "tick_decode_model": 107.75559503165843,
+   "staleness_over_L": 2.0284600764218834
+  },
+  {
+   "n": 12,
+   "arm": "coloc_mps_prio_green8",
+   "prefill_ratio_meas": 1.202853865453,
+   "prefill_ratio_model": 1.4018380696813062,
+   "tick_prefill_meas": 72.86966100218706,
+   "tick_prefill_model": 75.98299271699507,
+   "tick_decode_meas": 68.88292199801072,
+   "tick_decode_model": NaN,
+   "staleness_over_L": 2.098073651996345
+  },
+  {
+   "n": 12,
+   "arm": "coloc_mps_prio_green8_gate55",
+   "prefill_ratio_meas": 1.1938024716910818,
+   "prefill_ratio_model": 1.4006163067544035,
+   "tick_prefill_meas": 71.71770200147876,
+   "tick_prefill_model": 73.85857473436181,
+   "tick_decode_meas": 48.33993600186659,
+   "tick_decode_model": NaN,
+   "staleness_over_L": 1.7902664117542737
+  },
+  {
+   "n": 32,
+   "arm": "coloc_mps_prio",
+   "prefill_ratio_meas": 1.1977442209291236,
+   "prefill_ratio_model": 1.402209596401844,
+   "tick_prefill_meas": 73.21996099926764,
+   "tick_prefill_model": 72.96568483107141,
+   "tick_decode_meas": 108.181940002396,
+   "tick_decode_model": 110.94163657241984,
+   "staleness_over_L": 1.9473295813770173
+  },
+  {
+   "n": 32,
+   "arm": "coloc_mps_prio_green8",
+   "prefill_ratio_meas": 1.1987051238257502,
+   "prefill_ratio_model": 1.4024142691284647,
+   "tick_prefill_meas": 73.41294000070775,
+   "tick_prefill_model": 72.95476892075845,
+   "tick_decode_meas": 68.92651849921094,
+   "tick_decode_model": NaN,
+   "staleness_over_L": 2.095489435311018
+  },
+  {
+   "n": 32,
+   "arm": "coloc_mps_prio_green8_gate55",
+   "prefill_ratio_meas": 1.1988745968601582,
+   "prefill_ratio_model": 1.4020725451465288,
+   "tick_prefill_meas": 73.0907399993157,
+   "tick_prefill_model": 72.95284551289213,
+   "tick_decode_meas": 49.6248019990162,
+   "tick_decode_model": NaN,
+   "staleness_over_L": 2.165414559593495
+  }
+ ],
+ "predictions": [
+  {
+   "n": 8,
+   "direction": "baseline (green8, measured)",
+   "L_s": 1.2969069480895996,
+   "staleness_p99_s": 2.5576326847076407,
+   "tick_prefill_p50": 71.73135549965082,
+   "note": ""
+  },
+  {
+   "n": 8,
+   "direction": "P3 gate prefill+decode",
+   "L_s": 1.5280009995618364,
+   "staleness_p99_s": 3.056001999123673,
+   "tick_prefill_p50": 49.517286999999996,
+   "note": "prefill 700 ms vs 671; decode from gate55 arm"
+  },
+  {
+   "n": 8,
+   "direction": "P4 Spool (two-stack)",
+   "L_s": 0.771432764430508,
+   "staleness_p99_s": 1.542865528861016,
+   "tick_prefill_p50": 71.73135549965082,
+   "note": "new-frame fraction 0.19, map traffic 16 ms; optimistic: attention over surviving frames not counted"
+  },
+  {
+   "n": 8,
+   "direction": "P4 Spool (segment tree)",
+   "L_s": 0.8127822373287782,
+   "staleness_p99_s": 1.6255644746575564,
+   "tick_prefill_p50": 71.73135549965082,
+   "note": "new-frame fraction 0.20, map traffic 50 ms; optimistic: attention over surviving frames not counted"
+  },
+  {
+   "n": 8,
+   "direction": "P3+P4 Spool (two-stack), gated",
+   "L_s": 1.0274513726115901,
+   "staleness_p99_s": 2.0549027452231803,
+   "tick_prefill_p50": 49.517286999999996,
+   "note": "new-frame fraction 0.26, prefill 200 ms, decode 741 ms"
+  },
+  {
+   "n": 8,
+   "direction": "P5 L2-sized chunks",
+   "L_s": 1.2892446666414739,
+   "staleness_p99_s": 2.5784893332829477,
+   "tick_prefill_p50": 69.56743736204805,
+   "note": "-4.3 GB per call, -8 ms prefill, -2.2 ms tick"
+  },
+  {
+   "n": 12,
+   "direction": "baseline (green8, measured)",
+   "L_s": 1.6810498237609863,
+   "staleness_p99_s": 3.526966342926025,
+   "tick_prefill_p50": 72.86966100218706,
+   "note": ""
+  },
+  {
+   "n": 12,
+   "direction": "P3 gate prefill+decode",
+   "L_s": 2.0731645712400604,
+   "staleness_p99_s": 4.146329142480121,
+   "tick_prefill_p50": 49.517286999999996,
+   "note": "prefill 1075 ms vs 1009; decode from gate55 arm"
+  },
+  {
+   "n": 12,
+   "direction": "P4 Spool (two-stack)",
+   "L_s": 0.8264506026717252,
+   "staleness_p99_s": 1.6529012053434504,
+   "tick_prefill_p50": 72.86966100218706,
+   "note": "new-frame fraction 0.14, map traffic 15 ms; optimistic: attention over surviving frames not counted"
+  },
+  {
+   "n": 12,
+   "direction": "P4 Spool (segment tree)",
+   "L_s": 0.8774204720457304,
+   "staleness_p99_s": 1.7548409440914607,
+   "tick_prefill_p50": 72.86966100218706,
+   "note": "new-frame fraction 0.15, map traffic 58 ms; optimistic: attention over surviving frames not counted"
+  },
+  {
+   "n": 12,
+   "direction": "P3+P4 Spool (two-stack), gated",
+   "L_s": 1.2502746425208502,
+   "staleness_p99_s": 2.5005492850417004,
+   "tick_prefill_p50": 49.517286999999996,
+   "note": "new-frame fraction 0.21, prefill 252 ms, decode 843 ms"
+  },
+  {
+   "n": 12,
+   "direction": "P5 L2-sized chunks",
+   "L_s": 1.6664833521383682,
+   "staleness_p99_s": 3.3329667042767364,
+   "tick_prefill_p50": 70.1339542309536,
+   "note": "-8.2 GB per call, -15 ms prefill, -2.7 ms tick"
+  },
+  {
+   "n": 32,
+   "direction": "baseline (green8, measured)",
+   "L_s": 3.824491024017334,
+   "staleness_p99_s": 8.01418053627014,
+   "tick_prefill_p50": 73.41294000070775,
+   "note": ""
+  },
+  {
+   "n": 32,
+   "direction": "P3 gate prefill+decode",
+   "L_s": 4.193018553187778,
+   "staleness_p99_s": 8.386037106375555,
+   "tick_prefill_p50": 49.517286999999996,
+   "note": "prefill 2971 ms vs 2778; decode from gate55 arm"
+  },
+  {
+   "n": 32,
+   "direction": "P4 Spool (two-stack)",
+   "L_s": 1.3020258353559264,
+   "staleness_p99_s": 2.604051670711853,
+   "tick_prefill_p50": 73.41294000070775,
+   "note": "new-frame fraction 0.08, map traffic 29 ms; optimistic: attention over surviving frames not counted"
+  },
+  {
+   "n": 32,
+   "direction": "P4 Spool (segment tree)",
+   "L_s": 1.4649300674285524,
+   "staleness_p99_s": 2.9298601348571047,
+   "tick_prefill_p50": 73.41294000070775,
+   "note": "new-frame fraction 0.09, map traffic 164 ms; optimistic: attention over surviving frames not counted"
+  },
+  {
+   "n": 32,
+   "direction": "P3+P4 Spool (two-stack), gated",
+   "L_s": 1.546376409449133,
+   "staleness_p99_s": 3.092752818898266,
+   "tick_prefill_p50": 49.517286999999996,
+   "note": "new-frame fraction 0.10, prefill 324 ms, decode 1047 ms"
+  },
+  {
+   "n": 32,
+   "direction": "P5 L2-sized chunks",
+   "L_s": 3.7888884923717643,
+   "staleness_p99_s": 7.577776984743529,
+   "tick_prefill_p50": 70.98485865323894,
+   "note": "-20.1 GB per call, -36 ms prefill, -2.4 ms tick"
+  }
+ ]
+}

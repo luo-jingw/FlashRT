@@ -2404,3 +2404,33 @@ per tick over sleep.
 Read L2 throughput and DRAM throughput of the planner kernels beside the DRAM copy versus the sleep arm, or vary the DRAM
 copy's bandwidth (fewer blocks, fixed residency by padding with sleep blocks) and check whether the attention-core
 slowdown scales with co-runner DRAM bandwidth.
+
+# ISSUE-134
+
+Status: open
+
+## Observation
+
+A linear sensitivity of planner prefill to co-runner DRAM reads, calibrated on the matched co-runner control
+(continuous co-runner at 50 % MPS SMs), over-predicts the planner's co-located prefill slowdown beside the real executor:
+model 1.40×, measured 1.20–1.23×. The executor-side model transfers within 13 %.
+
+## Evidence
+
+2026-12-18, `research/topics/long-horizon-planner-executor/notes/unified_bytes_model.md` field 6,
+`experiments/unified_bytes_model/fit_model.py`: overlap fraction φ = tick p50 / 250 ms ≈ 0.29, executor read rate
+during its busy window 6.31 GB / 72 ms ≈ 88 GB/s; the model's ratio and the measured ratio are both flat across
+8 / 12 / 32 frames; one-cell scaling by 0.55 gives ≤ 2.3 % error at 12 / 32 frames.
+
+## Hypotheses
+
+- The residency term r_p (from a co-runner holding 50 % of SMs continuously) overstates the cost of an executor that
+  holds SMs only during its kernels under MPS priority.
+- Executor DRAM traffic is bursty within a tick, and planner slowdown is not linear in the tick-averaged read rate.
+- The planner's DRAM writes and the copy's writes are not counted on the same basis (Thor has no `dram__*` counters).
+
+## Next Experiment
+
+Matched control with the co-runner duty-cycled like the executor (50 ms busy every 250 ms) in sleep and DRAM modes:
+if the measured planner ratio drops to about 1 + 0.2 × (sleep and DRAM terms), the residency/duty-cycle hypothesis
+holds.

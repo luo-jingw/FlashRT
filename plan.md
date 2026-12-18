@@ -4342,7 +4342,7 @@ norm and GDN output projection. ISSUE-132 resolved.
 
 ### Phase 2 — Unified bytes model
 
-Phase Status: active
+Phase Status: completed
 
 Fit L, staleness p99 and executor tick p99 as functions of bytes per planner call and the bytes that overlap executor
 busy windows, from the existing cells: prefill DRAM reads per component (`l2_hit_profile`, 8 / 32 frames), component
@@ -4351,9 +4351,17 @@ slowdown under DRAM contention (`l2_corun_matched`), replay L and staleness at 8
 the cells not used for fitting; the model's predicted gain for gating (Phase 3), for Spool (Phase 4) and for L2-sized
 chunks (Phase 5).
 
+Result (2026-12-18, script `experiments/unified_bytes_model/fit_model.py`): sensitivities calibrated on the matched
+control predict the executor's overlap ticks within −1 to +13 % (prefill overlap 72 ms at a planner read rate of about
+45 GB/s, decode overlap 98–108 ms at about 150 GB/s); the planner-side absolute sensitivity is about 17 % too high
+(ISSUE-134), its flatness across 8 / 12 / 32 frames holds; staleness p99 / L is 1.73–2.17. Predictions: Spool alone
+cuts staleness p99 to about 1.6 s (8 frames) and 2.6–2.9 s (32 frames) but leaves overlap ticks at 72–73 ms; gating
+alone returns ticks to about 50 ms at +10–23 % L; both together give about 3.1 s and 50 ms at 32 frames, with gated
+decode becoming the largest part of L; L2-sized chunks change L by about 1 % and ticks by 2–3 ms.
+
 ### Phase 3 — Line 2: DRAM-overlap gating of planner prefill
 
-Phase Status: pending
+Phase Status: active
 
 Prefill yields at layer boundaries (about 9 ms per layer at 8 frames) while the executor is busy, or runs only the
 components least slowed by DRAM contention in those windows; the reference from existing work is CPU memory-bandwidth
