@@ -80,7 +80,8 @@
    - 执行器的时间分成两半：约 39% 在 L2 命中率 < 20% 的 kernel 上（nvjet FP8 GEMM、geglu、量化），约 46% 在 60–80%
      的 kernel 上（cutlass GEMM、FMHA、softmax）。
    - L2 驻留的干扰只伤命中率高的那一半（1.27–1.39×），低命中的那一半不受影响（1.02×）；DRAM 流式的干扰两半都伤
-     （1.41–1.55×）。对应判读表第一行：污染只伤单独时 L2 命中率高的 kernel。
+     （1.41–1.55×）。这里的 L2 驻留倍数几乎全部来自旁跑占住 SM：驻留匹配的对照（`../l2_corun_matched/`）里，只占 SM
+     的 sleep 旁跑已让 tick 1.19×，L2 驻留旁跑只再多 2.4 ms kernel 时间；DRAM 流式在驻留之外再多 32 ms / tick。
    - 规划器的 prefill 同时占 L2 和 DRAM 带宽，所以两种暴露在共置时都会出现。回放里与 prefill 重叠的 tick p99 是
      74–83 ms（单独约 50 ms），落在这两种干扰之间（推断：未在回放里分开两种机制）。
    - 过程中的两个问题：`CUDA_MPS_ACTIVE_THREAD_PERCENTAGE=50` 下 π0.5 会触发 GPU 致命错误（ISSUE-130）；在同一个

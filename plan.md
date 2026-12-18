@@ -4320,6 +4320,19 @@ Cross-kernel L2 reuse in prefill cuts DRAM reads from 40.7 to 32.8 GB at 8 frame
 executor spends 45 % of a tick in kernels with ≥ 80 % read hit. Warm numbers come from a single-pass metric set; the
 multi-pass kernel-replay warm cells are invalid (README, field 4).
 
+### Phase 1c — Co-runner interference at matched SM residency, and executor L2 pollution of planner prefill
+
+Phase Status: completed
+
+Planner prefill per component and executor tick beside a residency-matched co-runner (sleep / L2-resident copy / DRAM
+copy, one process, same grid and kernel length), and planner prefill DRAM fill per component (ncu single pass) alone
+and time-sliced beside the executor. `experiments/l2_corun_matched/`.
+
+Result (2026-12-18): at matched residency the L2-resident copy adds 8 ms per prefill and 2.4 ms per tick beyond the
+sleep arm; the DRAM copy adds 549 ms and 32 ms, spread in proportion to component time (ISSUE-133). The real executor
+adds 1.13 GB (+3.4 %) of DRAM fill to the 8-frame prefill, 15 % of the cold-L2 bound, mostly in GDN core, inter-layer
+norm and GDN output projection. ISSUE-132 resolved.
+
 ### Phase 2 — Line 1 reproduction on Thor
 
 Phase Status: active

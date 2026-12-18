@@ -1,0 +1,66 @@
+clocks: cpu0 2601000 gpc 1575000000
+2026-12-18T12:16:28-05:00
+97d19ac065950304a7a558e9af2b2505  /home/jingwu/thor_val/rcr/code/research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/cell_exec.sh
+5ae2842ea78ab984fe520cf8d038ba2b  /home/jingwu/thor_val/rcr/code/research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/cell_ncu.sh
+05b2acc958f28d1f2b9ce0e2887c1fd2  /home/jingwu/thor_val/rcr/code/research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/cell_planner.sh
+fb78b09db177ca188f7cd5e9717cc676  /home/jingwu/thor_val/rcr/code/research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/corun_lib.sh
+8b2f768d430d61b37b2952fd73fc72dd  /home/jingwu/thor_val/rcr/code/research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/run_thor.sh
+95630acf71df060be638e55206ffa61e  /home/jingwu/thor_val/rcr/code/research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/corunner.cu
+cell P_none 2026-12-18T12:16:28-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:16:29-05:00
+gpu_lock: acquired 2026-12-18T12:16:29-05:00
+gpu_lock: released 2026-12-18T12:23:39-05:00 rc=0
+cell P_sleep 2026-12-18T12:23:39-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:23:39-05:00
+gpu_lock: acquired 2026-12-18T12:23:39-05:00
+corunner exit 0 end wall_ns=1797615051733669131 kernels=20750 bytes=0 mean_gbps=0.00
+gpu_lock: released 2026-12-18T12:30:54-05:00 rc=0
+cell P_l2 2026-12-18T12:30:54-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:30:54-05:00
+gpu_lock: acquired 2026-12-18T12:30:54-05:00
+corunner exit 0 end wall_ns=1797615490271809010 kernels=20850 bytes=201255367409664 mean_gbps=462.68
+gpu_lock: released 2026-12-18T12:38:12-05:00 rc=0
+cell P_dram 2026-12-18T12:38:12-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:38:12-05:00
+gpu_lock: acquired 2026-12-18T12:38:12-05:00
+corunner exit 0 end wall_ns=1797615944718861964 kernels=21850 bytes=67658276929536 mean_gbps=150.07
+gpu_lock: released 2026-12-18T12:45:47-05:00 rc=0
+cell P_none2 2026-12-18T12:45:47-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:45:47-05:00
+gpu_lock: acquired 2026-12-18T12:45:47-05:00
+gpu_lock: released 2026-12-18T12:52:46-05:00 rc=0
+cell E_none 2026-12-18T12:52:46-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:52:46-05:00
+gpu_lock: acquired 2026-12-18T12:52:46-05:00
+gpu_lock: released 2026-12-18T12:53:12-05:00 rc=0
+cell E_sleep 2026-12-18T12:53:12-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:53:12-05:00
+gpu_lock: acquired 2026-12-18T12:53:12-05:00
+corunner exit 0 end wall_ns=1797616423300987801 kernels=1450 bytes=0 mean_gbps=0.00
+gpu_lock: released 2026-12-18T12:53:45-05:00 rc=0
+cell E_l2 2026-12-18T12:53:45-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:53:45-05:00
+gpu_lock: acquired 2026-12-18T12:53:45-05:00
+corunner exit 0 end wall_ns=1797616456010155662 kernels=1450 bytes=18225897996288 mean_gbps=627.13
+gpu_lock: released 2026-12-18T12:54:18-05:00 rc=0
+cell E_dram 2026-12-18T12:54:18-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:54:18-05:00
+gpu_lock: acquired 2026-12-18T12:54:18-05:00
+corunner exit 0 end wall_ns=1797616492802765797 kernels=1650 bytes=6387417612288 mean_gbps=192.92
+gpu_lock: released 2026-12-18T12:54:55-05:00 rc=0
+cell E_none2 2026-12-18T12:54:55-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:54:55-05:00
+gpu_lock: acquired 2026-12-18T12:54:55-05:00
+gpu_lock: released 2026-12-18T12:55:21-05:00 rc=0
+cell B_planner_alone 2026-12-18T12:55:21-05:00 others: 
+gpu_lock: waiting 2026-12-18T12:55:21-05:00
+gpu_lock: acquired 2026-12-18T12:55:21-05:00
+planner_alone rows 1667
+gpu_lock: released 2026-12-18T13:02:31-05:00 rc=0
+cell B_coloc_process 2026-12-18T13:02:32-05:00 others: 
+gpu_lock: waiting 2026-12-18T13:02:32-05:00
+gpu_lock: acquired 2026-12-18T13:02:32-05:00
+coloc_process rows 1665
+gpu_lock: released 2026-12-18T13:09:53-05:00 rc=0
+2026-12-18T13:09:53-05:00
+DONE

@@ -2341,6 +2341,8 @@ rates (`metrics_1pass.txt`) and check whether the slowdown per group changes.
 
 # ISSUE-132
 
+Status: resolved (2026-12-18, `experiments/l2_corun_matched/`)
+
 ## Observation
 
 The copy co-runners used to measure L2 and DRAM interference (`l2_cache` 4 MB, `mem_bw` 4 GB; 10 blocks × 768
@@ -2366,3 +2368,39 @@ Make residency equal across arms: one long-running co-runner process per arm wit
 length (sleep, L2-resident copy, DRAM copy), record its kernel timeline with nsys beside the planner, and compare
 planner per-component time against the sleep arm; repeat for the executor tick.
 
+## Resolution
+
+Residency-matched co-runner (`corunner.cu`: one process, 10 × 768 threads, 20 ms kernels in all three modes; equal
+batch-delay counts 9 / 9 / 10 across modes). Planner prefill kernel time: none 575 / 548 ms, sleep 711, L2-resident copy
+720, DRAM copy 1260; executor tick median: none 49.7 / 49.3 ms, sleep 59.3, L2 62.0, DRAM 92.6. Beyond SM residency the
+L2-resident copy adds 8 ms per prefill (less than the 27 ms drift between the two alone cells) and 2.4 ms of kernel time
+per tick; the DRAM copy adds 549 ms and 32 ms. Both hypotheses hold: the earlier 1.19× executor and 1.25× planner
+L2-copy slowdowns are SM residency.
+
+
+# ISSUE-133
+
+Status: open
+
+## Observation
+
+Beside a DRAM-streaming co-runner at matched SM residency, planner prefill components slow in proportion to their own
+kernel time rather than to their DRAM reads, and components that barely read DRAM slow as much as the others.
+
+## Evidence
+
+2026-12-18, `research/topics/long-horizon-planner-executor/experiments/l2_corun_matched/data/matched.json` (Thor):
+DRAM copy minus sleep per component vs kernel time alone r = 0.96, vs DRAM reads alone r = 0.77. Attention core (98 %
+read hit, 0.19 GB DRAM reads) +41.8 ms over sleep (0.74× its alone time); executor kernels with ≥ 80 % read hit +16.6 ms
+per tick over sleep.
+
+## Hypotheses
+
+- DRAM streaming through L2 raises the latency of every L2 access (L2 bandwidth or queueing), hits included.
+- The co-runner's issue activity on the shared SMs differs between sleep and copy modes beyond residency.
+
+## Next Experiment
+
+Read L2 throughput and DRAM throughput of the planner kernels beside the DRAM copy versus the sleep arm, or vary the DRAM
+copy's bandwidth (fewer blocks, fixed residency by padding with sleep blocks) and check whether the attention-core
+slowdown scales with co-runner DRAM bandwidth.
