@@ -1,0 +1,12 @@
+clocks: cpu0 2601000 gpc 1575000000
+2026-12-17T23:04:48-05:00
+cell smhold 2026-12-17T23:04:48-05:00 others: 
+gpu_lock: waiting 2026-12-17T23:04:48-05:00
+gpu_lock: acquired 2026-12-17T23:04:48-05:00
+gpu_lock: released 2026-12-17T23:12:02-05:00 rc=0
+cell alone3 2026-12-17T23:12:02-05:00 others: 
+gpu_lock: waiting 2026-12-17T23:12:02-05:00
+gpu_lock: acquired 2026-12-17T23:12:02-05:00
+gpu_lock: released 2026-12-17T23:19:02-05:00 rc=0
+2026-12-17T23:19:02-05:00
+DONE

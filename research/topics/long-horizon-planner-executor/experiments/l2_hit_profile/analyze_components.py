@@ -1,6 +1,6 @@
 """Planner prefill L2 read hit by inference component (projection, GDN core, attention core, MLP, ...).
 
-Kernels are assigned to components from their order within each decoder sublayer. A sublayer ends at `add_out`; a
+Kernels are assigned to components (`assign`, applied to `kernel_key` names) from their order within each decoder sublayer. A sublayer ends at `add_out`; a
 `residual_add_rms_norm_to_nvfp4` kernel starts a new one (the GDN layer's MLP). Sublayers containing `chunk_h` are GDN
 mixers, those containing `kernel_mha` are attention mixers, the rest with a SiLU kernel are MLPs. Kernels before the
 first layer norm and after the last `add_out` (embedding, final norm, LM head) are "other". Read hit = 1 - DRAM fill /
@@ -9,14 +9,15 @@ read sectors, as in analyze_l2_hit.py.
 usage: python analyze_components.py OUT_JSON CELL=NCU_CSV [CELL=NCU_CSV ...]
 """
 import json
+import re
 import sys
 from dataclasses import asdict, dataclass, field
 
-from analyze_l2_hit import SECTOR, Kernel, read_rows, short, to_kernel
+from analyze_l2_hit import SECTOR, Kernel, read_rows, to_kernel
 
 COMPONENTS = ("层间 norm 与残差", "GDN 输入投影", "GDN 核心", "GDN 输出投影", "注意力 QKV 投影", "注意力核心",
               "注意力输出投影", "MLP 上投影", "MLP 激活量化", "MLP 下投影", "其他")
-GEMM = ("cutlass::device_kernel", "bf16_matmul_ab96_mtile_pair_kernel")
+GEMM = ("device_kernel", "bf16_matmul_ab96_mtile_pair_kernel")
 
 
 @dataclass
@@ -39,8 +40,16 @@ class Part:
         return 100.0 * max(1.0 - self.dram_gb / max(self.read_gb, 1e-12), 0.0)
 
 
-def is_gemm(name: str) -> bool:
-    return any(g in name for g in GEMM)
+def kernel_key(name: str) -> str:
+    """Function name without namespaces, template arguments or parameters; ncu and nsys spell the rest differently."""
+    prev = None
+    while prev != name:
+        prev, name = name, re.sub(r"<[^<>]*>", "", name)
+    return name.split("(")[0].split("::")[-1].removeprefix("void ").strip()
+
+
+def is_gemm(key: str) -> bool:
+    return key in GEMM
 
 
 def sublayers(names: list[str]) -> list[tuple[int, int]]:
@@ -121,7 +130,7 @@ def assign(names: list[str]) -> list[str]:
 def cell_parts(path: str) -> dict[str, Part]:
     rows, units = read_rows(path)
     kernels = [to_kernel(r, units) for r in rows]
-    roles = assign([short(k.name) for k in kernels])
+    roles = assign([kernel_key(k.name) for k in kernels])
     parts = {c: Part() for c in COMPONENTS}
     for k, r in zip(kernels, roles):
         parts[r].add(k)

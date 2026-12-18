@@ -2339,3 +2339,30 @@ vs 6.32 GB (1-pass, per-kernel absolute difference 0.02 GB in total). Old bucket
 Re-bucket the executor slowdown table (alone / L2-resident co-runner / DRAM-streaming co-runner) with the 1-pass hit
 rates (`metrics_1pass.txt`) and check whether the slowdown per group changes.
 
+# ISSUE-132
+
+## Observation
+
+The copy co-runners used to measure L2 and DRAM interference (`l2_cache` 4 MB, `mem_bw` 4 GB; 10 blocks × 768
+threads, MPS 50 %) also hold SM residency. A sleep kernel with the same launch shape and no memory traffic slows the
+planner's 8-frame prefill kernel time by 43 %, more than the L2-resident copy (+25 %).
+
+## Evidence
+
+2026-12-17, `experiments/l2_component_sensitivity/data/sensitivity.json` (Thor): prefill kernel time per call alone
+574 / 547 / 546 ms, beside `l2_cache` 702 ms, beside the sleep kernel 818 ms (calls 913 / 848 / 716 ms wall; the
+sleep co-runner restarted 42 times), beside `mem_bw` 1301 ms. Attention core (0.19 GB DRAM reads alone) 2.01× beside
+`l2_cache`, 1.85× beside the sleep kernel, 2.59× beside `mem_bw`.
+
+## Hypotheses
+
+- The executor results in `experiments/l2_interference_repro/` (1.19× / 1.49×) include the same SM-residency effect.
+- The three co-runners differ in how continuously they hold the 10 SMs (kernel length and restart gaps), so their
+  effects cannot be subtracted.
+
+## Next Experiment
+
+Make residency equal across arms: one long-running co-runner process per arm with the same block shape and kernel
+length (sleep, L2-resident copy, DRAM copy), record its kernel timeline with nsys beside the planner, and compare
+planner per-component time against the sleep arm; repeat for the executor tick.
+
